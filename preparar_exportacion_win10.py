@@ -42,6 +42,7 @@ EXPORT_FILES = [
     "verificar_entorno.bat",
     "arrancar.bat",
     "crear_acceso_directo.bat",
+    "README.md",
     "LEEME_WINDOWS10.txt",
     "DOCUMENTACION.md",
 ]

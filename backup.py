@@ -31,6 +31,7 @@ FILES_TO_BACKUP = [
     "revisar_e_instalar_dependencias.bat",
     "crear_acceso_directo.bat",
     "preparar_exportacion_win10.py",
+    "README.md",
     "LEEME_WINDOWS10.txt",
     "backup.py",
     ".gitignore",
