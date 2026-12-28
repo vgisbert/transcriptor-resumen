@@ -1,0 +1,606 @@
+<!DOCTYPE html>
+<html class="dark" lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Transcriptor y Resumen IA</title>
+  <link rel="icon" type="image/png" href="../assets/icon.png" />
+  <script>
+    const savedTheme = localStorage.getItem('tr_theme') || 'dark';
+    if (savedTheme === 'light') document.documentElement.classList.remove('dark');
+    else document.documentElement.classList.add('dark');
+  </script>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- BARRA SUPERIOR GLOBAL -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <img src="../assets/icon.png" alt="Transcriptor y Resumen IA" class="brand-icon-img" />
+        </div>
+        <div>
+          <div class="brand-title">Transcriptor y Resumen IA</div>
+          <div class="brand-sub"><span id="backendDot" class="status-dot offline"></span> <span id="backendStatusText">Conectando...</span></div>
+        </div>
+      </div>
+
+      <div class="topbar-center">
+        <div class="field-inline" title="Nombre base para los archivos MP3 y TXT exportados">
+          <label for="baseNameInput">Nombre:</label>
+          <input id="baseNameInput" type="text" placeholder="Auto (AAMMDD_HHMMSS)" />
+        </div>
+        <div id="workDirChip" class="workdir-chip" title="Clic para cambiar la carpeta de salida">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+          <span id="workDirLabel" class="workdir-text">salidas</span>
+        </div>
+        <button id="btnOpenWorkDir" class="btn btn-icon" title="Abrir en el Explorador la carpeta de trabajo activa (grabaciones en Pestaña 1; origen del archivo en Pestañas 2–4)">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" x2="21" y1="14" y2="3"/></svg>
+        </button>
+      </div>
+
+      <div class="topbar-actions">
+        <button id="btnExportAll" class="btn btn-success" title="Guardar a la vez Audio (.mp3), Texto Completo (.txt) y Resumen IA (.txt) en la carpeta de origen">
+          Guardar Todo (MP3 + TXT)
+        </button>
+        <button id="btnNewSession" class="btn" title="Limpiar archivo cargado, subtítulos, texto y resumen para empezar un nuevo trabajo (conserva tus prompts y ajustes)">
+          Nueva sesión
+        </button>
+        <button id="btnTheme" class="btn btn-icon" title="Alternar entre tema oscuro y tema claro">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+        </button>
+        <button id="btnOpenSettings" class="btn" title="Configurar proveedores de IA (Gemini, Microsoft Azure, GitHub Models, OpenAI, Claude, Ollama...) y motor Whisper">
+          Ajustes
+        </button>
+      </div>
+    </header>
+
+    <!-- NAVEGACIÓN PRINCIPAL EN 4 PÁGINAS -->
+    <nav class="page-nav">
+      <div class="page-tabs">
+        <button class="page-tab active" data-page="capture" id="navCapture" title="Pestaña 1: Grabar audio en streaming del PC o cargar un vídeo/audio local">
+          <span class="page-tab-num">1</span>
+          <span>Captura Streaming / Fuente</span>
+          <span class="page-tab-pill" id="navCapturePill">Sin audio</span>
+        </button>
+        <button class="page-tab" data-page="subtitles" id="navSubtitles" title="Pestaña 2: Transcribir con Whisper y revisar o corregir subtítulos escuchando el audio sobre la onda">
+          <span class="page-tab-num">2</span>
+          <span>Transcripción y Subtítulos</span>
+          <span class="page-tab-pill" id="navSubtitlesPill">0 bloques</span>
+          <span class="page-tab-mod-badge" id="navSubtitlesModBadge" style="display:none;" title="Subtítulos modificados automáticamente desde Texto Completo tras exportar">● Modif.</span>
+        </button>
+        <button class="page-tab" data-page="fulltext" id="navFulltext" title="Pestaña 3: Ver y editar el texto completo (sincronizado automáticamente con los subtítulos)">
+          <span class="page-tab-num">3</span>
+          <span>Texto Completo</span>
+          <span class="page-tab-pill" id="navFulltextPill">0 pal.</span>
+        </button>
+        <button class="page-tab" data-page="ai" id="navAi" title="Pestaña 4: Editar instrucciones (Prompt), enviarlas a la IA y guardar el resumen en TXT">
+          <span class="page-tab-num">4</span>
+          <span>Prompt y Resumen IA</span>
+          <span class="page-tab-pill" id="navAiPill">0 pal.</span>
+        </button>
+      </div>
+
+      <div class="nav-right-status">
+        <span id="whisperHwBadge" class="badge">Whisper...</span>
+        <span id="activeAiBadge" class="badge badge-primary" style="cursor:pointer;" title="Clic para configurar el proveedor de IA">IA: Gemini</span>
+        <span id="persistStatusLabel" class="badge badge-success">Guardado</span>
+      </div>
+    </nav>
+
+    <!-- CONTENEDOR DE LAS 4 PÁGINAS -->
+    <main class="pages-host">
+
+      <!-- ========================================================= -->
+      <!-- PÁGINA 1: CAPTURA EN STREAMING Y CARGA DE VÍDEO / AUDIO   -->
+      <!-- ========================================================= -->
+      <section id="page-capture" class="page-view active">
+        <div class="two-col-grid">
+          <!-- Izquierda: Grabación Streaming / Entradas del PC -->
+          <div class="panel">
+            <div class="panel-header">
+              <div class="panel-title">Captura en Streaming / Entradas del PC</div>
+              <button id="btnRefreshDevices" class="btn btn-sm" title="Volver a detectar los dispositivos de entrada y audio del sistema conectados al PC">↻ Refrescar entradas</button>
+            </div>
+            <div class="panel-body">
+              <div class="rec-controls">
+                <button id="btnRecordToggle" class="btn-record" title="Iniciar o detener la grabación de las entradas activas y guardarla automáticamente en MP3">
+                  <span id="recDot">●</span>
+                  <span id="recBtnLabel">Grabar Streaming / PC</span>
+                </button>
+                <div id="recTimer" class="rec-timer">00:00</div>
+              </div>
+
+              <div class="subcard">
+                <div class="row-between">
+                  <span style="font-weight:600;">Nivel Maestro</span>
+                  <span id="masterDbLabel" style="font-family:monospace; color:var(--text-muted);">-60 dB</span>
+                </div>
+                <div class="vu-bar-bg"><div id="masterVuFill" class="vu-bar-fill"></div></div>
+                <div class="row-between">
+                  <div class="row-gap" style="flex:1;">
+                    <span class="hint-text">Volumen:</span>
+                    <input id="masterVolSlider" type="range" min="0" max="2" step="0.05" value="1" style="flex:1;" />
+                    <span id="masterVolPct" class="hint-text" style="min-width:38px; text-align:right;">100%</span>
+                  </div>
+                  <select id="channelSelect" class="select-input">
+                    <option value="stereo">Estéreo</option>
+                    <option value="left">Canal Izquierdo</option>
+                    <option value="right">Canal Derecho</option>
+                  </select>
+                </div>
+                <div class="row-between" style="border-top:1px solid var(--border); padding-top:8px;">
+                  <label class="row-gap" style="cursor:pointer;">
+                    <input id="preRecCheck" type="checkbox" checked />
+                    Pregrabación (buffer circular previo)
+                  </label>
+                  <div class="row-gap">
+                    <input id="preRecSeconds" class="text-input" type="number" min="1" max="60" value="5" style="width:58px; text-align:center;" />
+                    <span class="hint-text">seg</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="subcard" style="flex:1; min-height:0;">
+                <div class="row-between">
+                  <span style="font-weight:600;">Dispositivos de audio del PC</span>
+                  <span class="hint-text">Activa [Sistema] para grabar streaming / navegador</span>
+                </div>
+                <div id="deviceList" class="device-list">
+                  <div class="hint-text">Cargando dispositivos...</div>
+                </div>
+              </div>
+            </div>
+            <div class="panel-footer">
+              <span class="hint-text">Al detener la grabación se guarda automáticamente en MP3 en la carpeta de salida.</span>
+            </div>
+          </div>
+
+          <!-- Derecha: Vídeo / Audio local y Archivo activo -->
+          <div class="panel">
+            <div class="panel-header">
+              <div class="panel-title">Vídeo o Audio Local / Archivo Activo</div>
+              <span id="mediaDurationBadge" class="badge">--:--</span>
+            </div>
+            <div class="panel-body">
+              <div id="dropzone" class="dropzone">
+                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="color:var(--primary);">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                  <polyline points="17 8 12 3 7 8"/>
+                  <line x1="12" x2="12" y1="3" y2="15"/>
+                </svg>
+                <div class="dropzone-title">Arrastra aquí un vídeo o audio, o haz clic para abrir</div>
+                <div class="hint-text">Formatos soportados: MP4, MKV, MOV, AVI, WEBM, MP3, WAV, M4A, FLAC, OGG...</div>
+              </div>
+
+              <div class="subcard">
+                <div class="row-between">
+                  <span style="font-weight:700;">Fuente cargada actualmente</span>
+                  <div class="row-gap">
+                    <button id="btnExportMp3" class="btn btn-sm" title="Extraer o guardar el audio del archivo activo en formato MP3 en la carpeta de origen" disabled>Guardar Audio (.mp3)</button>
+                    <button id="btnExportMp3As" class="btn btn-sm" title="Exportar el audio a MP3 eligiendo manualmente la carpeta y el nombre" disabled>Como...</button>
+                  </div>
+                </div>
+                <div id="mediaFileName" class="hint-text" style="word-break:break-all;">Ningún archivo cargado todavía.</div>
+
+                <div id="trackSelectWrap" style="display:none;">
+                  <label class="hint-text" for="trackSelect">Pista de audio (archivo multipista):</label>
+                  <select id="trackSelect" class="select-input" style="width:100%; margin-top:4px;"></select>
+                </div>
+
+                <div id="capturePreviewWrap" class="media-preview-box">
+                  <video id="captureVideoPlayer" controls style="display:none;"></video>
+                  <audio id="captureAudioPlayer" controls style="display:none;"></audio>
+                </div>
+              </div>
+
+              <div class="subcard" style="margin-top:auto;">
+                <div class="row-between">
+                  <div>
+                    <div style="font-weight:700;">Siguiente paso: Transcripción y Revisión por Subtítulos</div>
+                    <div class="hint-text">Genera subtítulos sincronizados con la onda de audio para corregir escuchando el original.</div>
+                  </div>
+                  <button id="btnGoToSubtitles" class="btn btn-primary" title="Pasar a la Pestaña 2 para transcribir y editar los subtítulos sincronizados">Ir a Subtítulos →</button>
+                </div>
+              </div>
+            </div>
+            <div class="panel-footer">
+              <span id="lastMp3Footer" class="hint-text">MP3: sin exportar</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- PÁGINA 2: TRANSCRIPCIÓN Y EDICIÓN DE SUBTÍTULOS SINCRON.  -->
+      <!-- ========================================================= -->
+      <section id="page-subtitles" class="page-view">
+        <!-- Barra superior de acciones de transcripción y subtítulos -->
+        <div class="sub-toolbar">
+          <div class="row-gap" style="flex-wrap:wrap;">
+            <select id="langSelect" class="select-input" title="Idioma principal del audio para la transcripción con Whisper">
+              <option value="es">Idioma: Español</option>
+              <option value="auto">Idioma: Auto-detectar</option>
+              <option value="en">Idioma: Inglés</option>
+              <option value="fr">Idioma: Francés</option>
+              <option value="de">Idioma: Alemán</option>
+              <option value="it">Idioma: Italiano</option>
+              <option value="pt">Idioma: Portugués</option>
+              <option value="ca">Idioma: Catalán</option>
+            </select>
+            <button id="btnTranscribe" class="btn btn-primary" title="Transcribir el audio o vídeo activo con Faster-Whisper local y generar subtítulos sincronizados" disabled>
+              Transcribir Audio
+            </button>
+            <button id="btnCancelTranscribe" class="btn btn-danger" title="Detener la transcripción en curso" style="display:none;">
+              Cancelar
+            </button>
+            <div id="transcribeProgressWrap" class="progress-inline">
+              <div class="progress-track"><div id="transcribeProgressFill" class="progress-fill"></div></div>
+              <span id="transcribeProgressPct" class="hint-text" style="font-family:monospace;">0%</span>
+            </div>
+          </div>
+
+          <div class="row-gap" style="flex-wrap:wrap;">
+            <button id="btnUndoCues" class="btn btn-sm" title="Deshacer cambio en subtítulos (Ctrl+Z)" disabled>↶ Deshacer</button>
+            <button id="btnRedoCues" class="btn btn-sm" title="Rehacer cambio en subtítulos (Ctrl+Y)" disabled>↷ Rehacer</button>
+            <button id="btnToggleFind" class="btn btn-sm" title="Buscar y sustituir en subtítulos (Ctrl+F)">Buscar / Sustituir</button>
+            <button id="btnImportSub" class="btn btn-sm" title="Importar archivo .srt o .vtt">Importar SRT/VTT</button>
+            <button id="btnExportSrt" class="btn btn-sm" title="Guardar subtítulos .srt en la carpeta de origen (Shift+clic para elegir otra ruta)" disabled>Exportar .srt</button>
+            <button id="btnExportVtt" class="btn btn-sm" title="Guardar subtítulos .vtt en la carpeta de origen (Shift+clic para elegir otra ruta)" disabled>Exportar .vtt</button>
+          </div>
+        </div>
+
+        <!-- Onda de audio interactiva + Controles de reproducción (estilo Laboratorio) -->
+        <div class="waveform-card">
+          <div class="transport-bar">
+            <div class="row-gap" style="flex-wrap:wrap;">
+              <button id="btnPlayPause" class="btn btn-primary btn-sm" title="Reproducir o pausar el audio original (tecla ESC en cualquier momento; sale de edición al reanudar)">
+                ▶ Play (ESC)
+              </button>
+              <button id="btnSkipBack" class="btn btn-sm" title="Retroceder la reproducción 3 segundos">-3s</button>
+              <button id="btnSkipFwd" class="btn btn-sm" title="Avanzar la reproducción 3 segundos">+3s</button>
+              <button id="btnPlayActiveCue" class="btn btn-sm" title="Saltar al inicio del subtítulo seleccionado y reproducirlo">▶ Subtítulo actual</button>
+              <span id="timeReadout" class="time-readout">00:00.0 / 00:00.0</span>
+              <select id="playbackRateSelect" class="select-input" title="Velocidad de reproducción">
+                <option value="0.75">0.75x</option>
+                <option value="1" selected>1.0x</option>
+                <option value="1.25">1.25x</option>
+                <option value="1.5">1.5x</option>
+                <option value="1.75">1.75x</option>
+              </select>
+            </div>
+
+            <div class="row-gap" style="flex-wrap:wrap;">
+              <span class="hint-text">Zoom onda:</span>
+              <button class="btn btn-xs zoom-btn btn-active" data-zoom="1" title="Ver la onda completa del audio (100%)">Todo</button>
+              <button class="btn btn-xs zoom-btn" data-zoom="0.5" title="Ampliar la onda al 50% de la duración total">50%</button>
+              <button class="btn btn-xs zoom-btn" data-zoom="0.2" title="Ampliar la onda al 20% de la duración total">20%</button>
+              <button class="btn btn-xs zoom-btn" data-zoom="0.08" title="Zoom de detalle al 8% de la duración total">8%</button>
+              <label class="row-gap hint-text" style="cursor:pointer; margin-left:4px;" title="Desplazar la tabla automáticamente para seguir el audio">
+                <input id="autoScrollCheck" type="checkbox" checked />
+                Seguir audio
+              </label>
+              <button id="btnToggleMiniVideo" class="btn btn-xs" title="Mostrar u ocultar la vista previa de vídeo junto a la onda" style="display:none;">Ver vídeo</button>
+            </div>
+          </div>
+
+          <div class="waveform-stage">
+            <div id="waveformWrap" class="waveform-canvas-wrap" title="Clic para mover cursor · Rueda para zoom · Arrastra con clic derecho/Shift para desplazar">
+              <canvas id="waveformCanvas"></canvas>
+              <div id="waveformOverlayMsg" class="waveform-overlay-msg">Carga o graba un audio en la pestaña 1 para ver la onda sincronizada.</div>
+            </div>
+            <div id="miniVideoWrap" class="mini-video-wrap">
+              <video id="syncVideoEl" playsinline></video>
+            </div>
+            <audio id="syncAudioEl" style="display:none;"></audio>
+          </div>
+        </div>
+
+        <!-- Tabla de Subtítulos Sincronizada -->
+        <div class="panel" style="flex:1; min-height:0;">
+          <!-- Barra Buscar / Sustituir -->
+          <div id="findBar" class="find-bar">
+            <input id="findInput" class="text-input" type="text" placeholder="Buscar en subtítulos..." style="width:200px;" />
+            <input id="replaceInput" class="text-input" type="text" placeholder="Sustituir por..." style="width:190px;" />
+            <span id="findCountLabel" class="badge">0 / 0</span>
+            <button id="btnFindPrev" class="btn btn-xs" title="Ir a la coincidencia anterior (Shift+Enter)">◀</button>
+            <button id="btnFindNext" class="btn btn-xs" title="Ir a la siguiente coincidencia (Enter)">▶</button>
+            <button id="btnReplaceOne" class="btn btn-xs" title="Sustituir la coincidencia actual por el texto indicado">Sustituir</button>
+            <button id="btnReplaceAll" class="btn btn-xs btn-primary" title="Sustituir todas las coincidencias encontradas en todos los subtítulos">Sustituir todo</button>
+            <button id="btnCloseFind" class="btn btn-xs btn-ghost" title="Cerrar la barra de búsqueda y quitar el resaltado" style="margin-left:auto;">✕</button>
+          </div>
+
+          <div id="subtitleTableWrap" class="subtitle-table-wrap">
+            <table class="subtitle-table">
+              <thead>
+                <tr>
+                  <th class="col-idx">#</th>
+                  <th class="col-time">Inicio</th>
+                  <th class="col-time">Fin</th>
+                  <th class="col-dur">Dur.</th>
+                  <th>Subtítulo (clic para editar · ESC = Play/Pause · Alt+↑/↓ = anterior/siguiente)</th>
+                  <th class="col-actions">Acciones</th>
+                </tr>
+              </thead>
+              <tbody id="subtitleTbody"></tbody>
+            </table>
+            <div id="emptySubtitlesMsg" class="empty-subtitles">
+              <div style="font-size:14px; font-weight:700;">Aún no hay subtítulos</div>
+              <div class="hint-text">Pulsa <strong>Transcribir Audio</strong> arriba o importa un archivo <code>.srt</code> / <code>.vtt</code> existente.</div>
+            </div>
+          </div>
+
+          <div class="panel-footer">
+            <div class="row-gap" style="flex-wrap:wrap;">
+              <span id="subtitlesSummaryFooter" class="hint-text">0 subtítulos</span>
+              <span id="lastSubFileFooter" class="hint-text"></span>
+              <span id="subtitlesAutoModBadge" class="badge badge-warning" style="display:none;" title="Los subtítulos se actualizaron automáticamente al editar el Texto Completo después de haberlos exportado. Vuelve a exportar .srt o .vtt para actualizar el archivo.">⚠ Modificados automáticamente desde Texto Completo (pendiente de re-exportar)</span>
+            </div>
+            <div class="row-gap">
+              <button id="btnAddCueEnd" class="btn btn-xs" title="Añadir un nuevo bloque de subtítulo vacío al final de la tabla">+ Añadir subtítulo</button>
+              <button id="btnGoToFulltext" class="btn btn-sm btn-primary" title="Pasar a la Pestaña 3 para ver y revisar el texto completo">Ver Texto Completo →</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- PÁGINA 3: TEXTO COMPLETO GENERADO DESDE SUBTÍTULOS (TXT)  -->
+      <!-- ========================================================= -->
+      <section id="page-fulltext" class="page-view">
+        <div class="panel" style="flex:1; min-height:0;">
+          <div class="panel-header">
+            <div class="panel-title">
+              <span>Texto Completo de la Transcripción</span>
+              <span id="transcriptStats" class="badge">0 palabras</span>
+              <span id="fulltextSyncBadge" class="badge badge-success">Sincronizado con subtítulos</span>
+            </div>
+            <div class="row-gap" style="flex-wrap:wrap;">
+              <label class="row-gap hint-text" style="cursor:pointer;" title="Mostrar u ocultar marcas [mm:ss] en el texto completo">
+                <input id="includeTimestampsCheck" type="checkbox" />
+                Incluir [mm:ss]
+              </label>
+              <button id="btnCopyTranscript" class="btn btn-sm" title="Copiar todo el texto completo al portapapeles">Copiar</button>
+              <button id="btnSaveTranscript" class="btn btn-sm btn-primary" title="Guardar el texto completo como <nombre>_transcripcion.txt en la carpeta de origen">Guardar .txt</button>
+              <button id="btnSaveTranscriptAs" class="btn btn-sm" title="Guardar el texto completo en formato .txt eligiendo ubicación y nombre">Como...</button>
+              <button id="btnGoToAi" class="btn btn-sm btn-accent" title="Pasar a la Pestaña 4 para editar el prompt y generar el resumen con IA">Enviar a IA →</button>
+            </div>
+          </div>
+
+          <textarea id="transcriptEditor" class="editor-textarea" placeholder="El texto completo se genera y sincroniza automáticamente con los subtítulos de la pestaña 2. Cualquier corrección que hagas aquí se aplicará también a los subtítulos..."></textarea>
+
+          <div class="panel-footer">
+            <span id="lastTranscriptFooter" class="hint-text">TXT: sin guardar</span>
+            <span class="hint-text">Sincronización bidireccional automática con la Pestaña 2 (Subtítulos) y guardado continuo.</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- PÁGINA 4: PROMPT EDITABLE Y ENVÍO DE INSTRUCCIONES A IA   -->
+      <!-- ========================================================= -->
+      <section id="page-ai" class="page-view">
+        <div class="two-col-grid">
+          <!-- Izquierda: Prompt Editable y Botones de Envío -->
+          <div class="panel">
+            <div class="panel-header">
+              <div class="panel-title">Instrucciones IA (Prompt editable y persistente)</div>
+              <button id="btnOpenSettingsFromAi" class="btn btn-sm" title="Abrir Ajustes para elegir o configurar el proveedor de IA y su clave API">Configurar IA</button>
+            </div>
+
+            <div class="panel-body">
+              <div class="row-gap" style="flex-wrap:wrap;">
+                <select id="promptSelect" class="select-input" title="Seleccionar una plantilla de prompt guardada" style="flex:1; min-width:170px;"></select>
+                <button id="btnSavePrompt" class="btn btn-sm" title="Guardar las modificaciones sobre la plantilla de prompt seleccionada">Guardar</button>
+                <button id="btnNewPrompt" class="btn btn-sm" title="Guardar las instrucciones actuales como una nueva plantilla reutilizable">+ Nuevo</button>
+                <button id="btnRenamePrompt" class="btn btn-sm" title="Cambiar el nombre de la plantilla de prompt seleccionada">Renombrar</button>
+                <button id="btnDeletePrompt" class="btn btn-sm btn-ghost" title="Eliminar la plantilla de prompt seleccionada" style="color:var(--danger);">✕</button>
+              </div>
+
+              <textarea id="promptEditor" class="prompt-textarea" placeholder="Escribe aquí las instrucciones que la IA seguirá para resumir o transformar la transcripción..."></textarea>
+
+              <div class="hint-text">
+                Consejo: puedes escribir <code>{{transcripcion}}</code> en el lugar exacto donde quieras insertar el texto; si no lo pones, la transcripción se añade automáticamente al final.
+              </div>
+
+              <div class="subcard">
+                <div class="row-between" style="flex-wrap:wrap;">
+                  <div class="row-gap">
+                    <label class="hint-text" for="aiSourceSelect">Texto a enviar:</label>
+                    <select id="aiSourceSelect" class="select-input">
+                      <option value="fulltext">Texto completo (Pestaña 3)</option>
+                      <option value="subtitles_ts">Subtítulos con tiempos [mm:ss] (Pestaña 2)</option>
+                    </select>
+                  </div>
+                  <div class="row-gap" title="Creatividad de la IA (0.0 muy estricto, 1.0 más creativo)">
+                    <span class="hint-text">Temperatura:</span>
+                    <input id="tempSlider" type="range" min="0" max="1" step="0.1" value="0.2" style="width:88px;" />
+                    <span id="tempValue" class="hint-text" style="font-family:monospace; min-width:26px;">0.2</span>
+                  </div>
+                </div>
+
+                <div class="row-gap" style="margin-top:4px;">
+                  <button id="btnSummarize" class="btn btn-accent" title="Enviar la transcripción junto con estas instrucciones a la IA para generar el resumen" style="flex:1; padding:10px 14px; font-size:13px;">
+                    ✨ Enviar instrucciones a la IA (Generar Resumen)
+                  </button>
+                  <button id="btnSummarizeAppend" class="btn" title="Ejecuta el prompt y añade el nuevo resultado al final del resumen actual">
+                    + Guardar al resumen.txt
+                  </button>
+                </div>
+              </div>
+            </div>
+            <div class="panel-footer">
+              <span id="aiInputStatsFooter" class="hint-text">Entrada disponible: 0 palabras</span>
+            </div>
+          </div>
+
+          <!-- Derecha: Resultado / Resumen IA -->
+          <div class="panel">
+            <div class="panel-header">
+              <div class="panel-title">
+                <span>Resultado / Resumen IA</span>
+                <span id="summaryStats" class="badge">0 palabras</span>
+              </div>
+              <div class="row-gap">
+                <button id="btnCopySummary" class="btn btn-sm" title="Copiar el resumen generado al portapapeles">Copiar</button>
+                <button id="btnSaveSummary" class="btn btn-sm btn-primary" title="Guardar el resumen como <nombre>_resumen.txt en la carpeta de origen">Guardar .txt</button>
+                <button id="btnSaveSummaryAs" class="btn btn-sm" title="Guardar el resumen en formato .txt eligiendo ubicación y nombre">Como...</button>
+                <button id="btnClearSummary" class="btn btn-sm btn-ghost" title="Borrar el contenido actual del editor de resumen">Limpiar</button>
+              </div>
+            </div>
+
+            <textarea id="summaryEditor" class="editor-textarea" placeholder="Aquí aparecerá la respuesta de la IA según tus instrucciones. Puedes editarla libremente y guardarla como archivo .txt..."></textarea>
+
+            <div class="panel-footer">
+              <span id="lastSummaryFooter" class="hint-text">TXT: sin guardar</span>
+              <span id="summaryMetaFooter" class="hint-text"></span>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- MODAL DE AJUSTES -->
+  <div id="settingsModal" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title">Ajustes de Transcripción e IA</div>
+        <button id="btnCloseSettings" class="btn btn-icon btn-ghost" title="Cerrar ajustes sin guardar cambios">✕</button>
+      </div>
+
+      <div class="modal-body">
+        <div id="importNotasTagsBox" class="settings-section" style="display:none; border-color:var(--primary);">
+          <div class="row-between">
+            <div>
+              <strong>Importar ajustes desde Notas_Tags</strong>
+              <div class="hint-text">Se detectó <code>Notas_Tags\config.json</code>. Puedes copiar tus claves de Gemini/OmniRoute y ajustes de Whisper en un clic.</div>
+            </div>
+            <button id="btnImportNotasTags" class="btn btn-primary btn-sm" title="Copiar claves de IA (Gemini/OmniRoute) y ajustes de Whisper desde Notas_Tags\config.json">Importar ahora</button>
+          </div>
+        </div>
+
+        <!-- Proveedor IA (Multi-proveedor) -->
+        <div class="settings-section">
+          <h3>
+            <span>Proveedor de IA (Resumen)</span>
+            <select id="cfgAiProvider" class="select-input" style="font-weight:600; max-width:300px;"></select>
+          </h3>
+
+          <div id="cfgAiHint" class="hint-text"></div>
+
+          <div class="form-grid">
+            <div id="cfgAiEndpointGroup" class="form-group full">
+              <label for="cfgAiEndpoint">Endpoint / URL de la API</label>
+              <input id="cfgAiEndpoint" class="text-input" type="text" placeholder="https://..." />
+            </div>
+
+            <div class="form-group full">
+              <label for="cfgAiKey" id="cfgAiKeyLabel">API Key</label>
+              <div class="row-gap">
+                <input id="cfgAiKey" class="text-input" type="password" style="flex:1;" placeholder="Introduce tu clave API" />
+                <button id="btnToggleAiKey" type="button" class="btn btn-sm" title="Mostrar u ocultar temporalmente la API Key">Ver</button>
+              </div>
+            </div>
+
+            <div class="form-group" id="cfgAiModelGroup">
+              <label for="cfgAiModel" id="cfgAiModelLabel">Modelo</label>
+              <input id="cfgAiModel" class="text-input" type="text" list="aiModelsDatalist" placeholder="Nombre del modelo" />
+              <datalist id="aiModelsDatalist"></datalist>
+            </div>
+
+            <div id="cfgAiApiVersionGroup" class="form-group" style="display:none;">
+              <label for="cfgAiApiVersion">API Version (Azure)</label>
+              <input id="cfgAiApiVersion" class="text-input" type="text" placeholder="2024-10-21" />
+            </div>
+
+            <div class="form-group full">
+              <div class="row-between">
+                <button id="btnTestAiProvider" type="button" class="btn btn-sm" title="Comprobar la conexión con el proveedor seleccionado y cargar su lista de modelos disponibles">Probar conexión y listar modelos</button>
+                <span id="aiTestResult" class="hint-text" style="text-align:right; max-width:340px;"></span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Whisper Local -->
+        <div class="settings-section">
+          <h3>
+            <span>Transcripción Local (Faster-Whisper)</span>
+            <span id="cfgWhisperHw" class="badge">Detectando...</span>
+          </h3>
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="cfgWhisperModel">Modelo Whisper (reutiliza modelos locales existentes)</label>
+              <select id="cfgWhisperModel" class="select-input">
+                <option value="auto">Automático (recomendado)</option>
+                <option value="tiny">tiny (muy rápido)</option>
+                <option value="base">base</option>
+                <option value="small">small (recomendado CPU)</option>
+                <option value="medium">medium</option>
+                <option value="large-v3-turbo">large-v3-turbo (recomendado GPU)</option>
+                <option value="large-v3">large-v3 (máxima precisión)</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="cfgWhisperDevice">Dispositivo</label>
+              <select id="cfgWhisperDevice" class="select-input">
+                <option value="auto">Automático (CUDA si disponible)</option>
+                <option value="cuda">GPU (CUDA)</option>
+                <option value="cpu">CPU (int8)</option>
+              </select>
+            </div>
+            <div class="form-group full">
+              <div class="row-between">
+                <span id="whisperModelsSummary" class="hint-text">Modelos locales: ...</span>
+                <button id="btnDownloadWhisper" class="btn btn-sm" title="Descargar el modelo Whisper elegido a la carpeta compartida de modelos">Descargar modelo seleccionado</button>
+              </div>
+            </div>
+            <div class="form-group full">
+              <label for="cfgWhisperHotwords">Palabras clave / nombres propios (hotwords, separados por comas)</label>
+              <input id="cfgWhisperHotwords" class="text-input" type="text" placeholder="Ej: Antigravity, Whisper, FastAPI..." />
+            </div>
+            <div class="form-group full">
+              <label class="row-gap" style="cursor:pointer;">
+                <input id="cfgWhisperHighpass" type="checkbox" checked />
+                Aplicar filtro paso-alto (80 Hz) para limpiar zumbidos graves antes de transcribir
+              </label>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button id="btnCancelSettings" class="btn" title="Descartar cambios y cerrar los ajustes">Cancelar</button>
+        <button id="btnSaveSettings" class="btn btn-primary" title="Guardar y aplicar todos los ajustes de IA y Whisper">Guardar Ajustes</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL PEQUEÑO PARA NOMBRE DE PROMPT -->
+  <div id="promptNameModal" class="modal-backdrop">
+    <div class="modal-card small">
+      <div class="modal-header">
+        <div id="promptNameModalTitle" class="modal-title">Nuevo Prompt</div>
+        <button id="btnClosePromptName" class="btn btn-icon btn-ghost" title="Cerrar ventana sin guardar">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label for="promptNameInput">Nombre del prompt</label>
+          <input id="promptNameInput" class="text-input" type="text" placeholder="Ej: Acta de reunión técnica" />
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button id="btnCancelPromptName" class="btn" title="Cancelar sin crear ni renombrar el prompt">Cancelar</button>
+        <button id="btnConfirmPromptName" class="btn btn-primary" title="Confirmar y guardar el nombre del prompt">Guardar</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="floatingTooltip" class="floating-tooltip" role="tooltip" aria-hidden="true"></div>
+  <div id="toastContainer" class="toast-container"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

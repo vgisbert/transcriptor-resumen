@@ -1,0 +1,76 @@
+========================================================================
+  TRANSCRIPTOR Y RESUMEN IA — GUIA DE INSTALACION EN WINDOWS 10 LIMPIO
+========================================================================
+
+Esta carpeta contiene un paquete limpio listo para llevar a cualquier
+ordenador con Windows 10 (64 bits), incluso si no tiene Python, Node.js,
+FFmpeg ni ningun otro requisito instalado previamente.
+
+------------------------------------------------------------------------
+1. COPIAR LA CARPETA EN EL ORDENADOR DESTINO
+------------------------------------------------------------------------
+Copia esta carpeta completa a una ubicacion permanente (por ejemplo:
+C:\Programas\Transcriptor-Resumen o D:\Transcriptor-Resumen).
+Evita rutas dentro de OneDrive o con permisos restringidos como
+"C:\Program Files" para que la aplicacion pueda guardar su configuracion
+y sesion sin pedir permisos de administrador.
+
+------------------------------------------------------------------------
+2. INSTALACION AUTOMATICA (SOLO LA PRIMERA VEZ, CON INTERNET)
+------------------------------------------------------------------------
+Haz doble clic en:
+
+    instalar_en_win10.bat
+
+El instalador realizara automaticamente estos 8 pasos:
+  1. Comprueba e instala Microsoft Visual C++ Redistributable (x64) si falta.
+  2. Detecta si ya existe Python 3.11/3.12 (64 bits) o instala Python 3.12.10
+     y asegura sus rutas en el PATH del usuario.
+  3. Detecta si ya existe Node.js (>= 18) o instala Node.js LTS.
+  4. Detecta si ya existe FFmpeg/FFprobe (en PATH o carpetas comunes) o los
+     instala automaticamente y los anade al PATH del usuario.
+  5. Detecta tu tarjeta grafica:
+       - Con GPU NVIDIA: instala soporte CUDA 12 y recomienda 'large-v3-turbo'.
+       - Sin GPU NVIDIA (solo CPU): omite ~800 MB de librerias CUDA y configura
+         modo CPU ligero (modelo recomendado 'small').
+     Crea un entorno aislado en backend\.venv sin tocar el resto del PC.
+  6. Instala Electron en frontend\node_modules.
+  7. Busca modelos Whisper CTranslate2 ya instalados en el equipo antes de
+     descargar nada (variables WHISPER_MODELS_DIR / HF_HOME / HF_HUB_CACHE,
+     cache estandar %USERPROFILE%\.cache\huggingface\hub, Subtitle Edit,
+     Buzz y herramientas presentes en el PATH). Solo si no existe ninguno,
+     descarga el recomendado en %USERPROFILE%\.cache\whisper-ct2 (compartible
+     entre aplicaciones sin depender de una unidad D:) y crea el acceso
+     directo con icono.
+  8. Ejecuta una verificacion final completa con resumen de [OK], [AVISO]
+     y [ERROR] (incluyendo caches activas y origen de cada modelo detectado),
+     y ofrece copiar el acceso directo al Escritorio.
+
+------------------------------------------------------------------------
+3. ARRANCAR LA APLICACION
+------------------------------------------------------------------------
+Una vez completada la instalacion, abre la aplicacion haciendo doble clic
+en el acceso directo:
+
+    "Transcriptor y Resumen IA"   (o en arrancar.bat)
+
+Al abrirla por primera vez:
+  - Entra en el boton "Ajustes" (arriba a la derecha) para configurar el
+    proveedor de IA que quieras usar para los resumenes (Google Gemini,
+    Microsoft Azure OpenAI / AI Foundry, Microsoft GitHub Models, OpenAI,
+    Anthropic Claude, Groq, DeepSeek, Mistral, OpenRouter, Ollama Local o
+    OmniRoute) y pulsa "Probar conexion y listar modelos".
+
+------------------------------------------------------------------------
+4. VERIFICACION Y SOLUCION DE PROBLEMAS
+------------------------------------------------------------------------
+En cualquier momento puedes ejecutar:
+
+    verificar_entorno.bat
+
+Comprobara todas las rutas (PATH), librerias, dispositivos de audio WASAPI,
+motor Whisper (GPU/CPU), Electron, puerto 8005 y configuracion de IA,
+indicando cualquier advertencia o paso pendiente.
+
+Si alguna libreria se corrompe en el futuro, basta con borrar la carpeta
+"backend\.venv" y volver a ejecutar "instalar_en_win10.bat".

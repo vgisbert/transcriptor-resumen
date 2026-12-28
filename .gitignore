@@ -1,0 +1,79 @@
+# ==========================================
+# Entornos virtuales, cachés y dependencias
+# ==========================================
+.venv/
+venv/
+backend/.venv/
+backend/venv/
+**/__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+node_modules/
+frontend/node_modules/
+dist/
+build/
+out/
+
+# ==========================================
+# Modelos de IA y binarios multimedia locales
+# ==========================================
+models/
+bin/
+*.bin
+*.onnx
+*.safetensors
+*.pt
+*.gguf
+
+# ==========================================
+# Paquetes de exportación limpia y comprimidos
+# ==========================================
+paquete_win10_limpio/
+*.zip
+*.7z
+*.rar
+
+# ==========================================
+# Configuración personal, claves y sesiones
+# ==========================================
+config.json
+config.json.bak
+session_state.json
+session_state.json.bak
+.env
+.env.*
+
+# ==========================================
+# Salidas multimedia, copias y temporales
+# ==========================================
+salidas/
+sessions/
+temp_media/
+backups/
+*.mp3
+*.wav
+*.m4a
+*.flac
+*.ogg
+*.mp4
+*.mkv
+*.mov
+*.avi
+*.webm
+*.srt
+*.vtt
+
+# ==========================================
+# Accesos directos, logs y archivos de SO/IDE
+# ==========================================
+*.lnk
+*.log
+*.tmp
+*.bak
+Thumbs.db
+desktop.ini
+.DS_Store
+.vscode/
+.idea/

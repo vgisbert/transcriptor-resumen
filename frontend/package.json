@@ -1,0 +1,12 @@
+{
+  "name": "transcriptor-resumen",
+  "version": "1.0.0",
+  "description": "Transcriptor de streaming, vídeo y audio con resumen IA de prompt editable",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "electron": "^31.0.0"
+  }
+}
