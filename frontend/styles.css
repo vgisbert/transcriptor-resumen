@@ -676,6 +676,10 @@ html:not(.dark) .btn-success {
   background: var(--accent-soft);
   color: var(--accent);
 }
+.device-type.default-win {
+  background: var(--success-soft);
+  color: var(--success);
+}
 
 .dropzone {
   border: 2px dashed var(--border-strong);

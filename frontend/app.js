@@ -640,7 +640,15 @@
       const tag = document.createElement('span');
       tag.className = `device-type${dev.type === 'input' ? ' mic' : ''}`;
       tag.textContent = dev.type === 'loopback' ? 'PC' : 'Mic';
-      top.append(chk, name, tag);
+      if (dev.is_default) {
+        const defTag = document.createElement('span');
+        defTag.className = 'device-type default-win';
+        defTag.textContent = 'Predet.';
+        defTag.title = 'Dispositivo de audio predeterminado en Windows';
+        top.append(chk, name, defTag, tag);
+      } else {
+        top.append(chk, name, tag);
+      }
 
       const ctrlRow = document.createElement('div');
       ctrlRow.className = 'row-gap';
@@ -717,7 +725,7 @@
           body: JSON.stringify({
             devices: state.devices.map((d) => ({ index: d.index, active: !!d.active, volume: Number(d.volume ?? 1) })),
             buffer_enabled: $('preRecCheck').checked,
-            buffer_seconds: parseInt($('preRecSeconds').value, 10) || 5,
+            buffer_seconds: parseInt($('preRecSeconds').value, 10) || 15,
             work_dir: state.config.work_dir || '',
             base_name: $('baseNameInput').value.trim() || null,
           }),
@@ -2245,7 +2253,7 @@
 
       updateWorkDirChipUI();
       $('preRecCheck').checked = state.config.pre_record_enabled !== false;
-      $('preRecSeconds').value = String(state.config.pre_record_seconds || 5);
+      $('preRecSeconds').value = String(state.config.pre_record_seconds || 15);
       $('channelSelect').value = state.config.channel_selection || 'stereo';
       const mv = Number(state.config.master_volume ?? 1.0);
       $('masterVolSlider').value = String(mv);
@@ -2474,6 +2482,15 @@
       try {
         const res = await apiFetch('/state/reset', { method: 'POST' });
         state.session = res.session;
+        if (res.config) {
+          state.config = res.config;
+          $('preRecCheck').checked = state.config.pre_record_enabled !== false;
+          $('preRecSeconds').value = String(state.config.pre_record_seconds || 15);
+        }
+        if (Array.isArray(res.devices)) {
+          state.devices = res.devices;
+          renderDevices();
+        }
         state.activeMedia = null;
         state.cues = [];
         state.undoStack = [];
@@ -2512,8 +2529,9 @@
         drawWaveform();
         updateTimeReadout();
         updateAllCounters();
+        switchPage('capture', false);
         updateWorkDirChipUI();
-        toast('Sesión limpia lista para un nuevo trabajo.', 'info');
+        toast('Nueva sesión iniciada (pregrabación 15 seg y audio predeterminado de Windows activos).', 'info');
       } catch (err) {
         toast(`Error reiniciando sesión: ${err.message}`, 'error');
       }
@@ -2535,7 +2553,7 @@
       try {
         await apiFetch('/config/pre-record', {
           method: 'POST',
-          body: JSON.stringify({ enabled: $('preRecCheck').checked, seconds: parseInt($('preRecSeconds').value, 10) || 5 }),
+          body: JSON.stringify({ enabled: $('preRecCheck').checked, seconds: parseInt($('preRecSeconds').value, 10) || 15 }),
         });
       } catch {}
     };

@@ -128,9 +128,9 @@ class AudioRecorder:
         self.is_recording = False
         self.pre_recording_enabled = True
         
-        # Buffer circular para 5 segundos
-        self.buffer_duration = 5.0
-        self.max_buffer_chunks = int((self.buffer_duration * self.sample_rate) / self.chunk_size)
+        # Buffer circular de pregrabación (15 segundos por defecto)
+        self.buffer_duration = 15.0
+        self.max_buffer_chunks = max(1, int((self.buffer_duration * self.sample_rate) / self.chunk_size))
         self.pre_record_buffer = deque(maxlen=self.max_buffer_chunks)
         self.buffer_lock = threading.Lock()
         
@@ -158,10 +158,61 @@ class AudioRecorder:
         self.pre_record_thread = threading.Thread(target=self._mix_and_buffer_loop, daemon=True)
         self.pre_record_thread.start()
 
+    def set_pre_record(self, enabled: bool, seconds: float):
+        """Actualiza el estado y la duración del buffer circular de pregrabación."""
+        clamped_sec = max(1.0, min(60.0, float(seconds)))
+        new_max_chunks = max(1, int((clamped_sec * self.sample_rate) / self.chunk_size))
+        with self.buffer_lock:
+            self.pre_recording_enabled = bool(enabled)
+            self.buffer_duration = clamped_sec
+            if new_max_chunks != self.max_buffer_chunks:
+                self.max_buffer_chunks = new_max_chunks
+                self.pre_record_buffer = deque(self.pre_record_buffer, maxlen=new_max_chunks)
+            if not self.pre_recording_enabled:
+                self.pre_record_buffer.clear()
+
+    def _find_default_loopback_index_locked(self):
+        """Devuelve el índice WASAPI Loopback de la salida predeterminada en Windows.
+        Debe invocarse con self.pa_lock adquirido."""
+        try:
+            if hasattr(self.pa, "get_default_wasapi_loopback"):
+                def_lb = self.pa.get_default_wasapi_loopback()
+                if isinstance(def_lb, dict) and "index" in def_lb:
+                    return int(def_lb["index"])
+        except Exception as e:
+            print(f"[AudioRecorder] Aviso get_default_wasapi_loopback: {e}")
+
+        try:
+            wasapi_info = self.pa.get_host_api_info_by_type(pyaudio.paWASAPI)
+            default_out_idx = wasapi_info.get("defaultOutputDevice", -1)
+            default_out_name = ""
+            if default_out_idx is not None and default_out_idx >= 0:
+                default_out = self.pa.get_device_info_by_index(default_out_idx)
+                default_out_name = str(default_out.get("name", "")).strip()
+            first_lb_idx = None
+            for i in range(self.pa.get_device_count()):
+                dev_info = self.pa.get_device_info_by_index(i)
+                if dev_info.get("hostApi") == wasapi_info["index"] and dev_info.get("isLoopbackDevice"):
+                    if first_lb_idx is None:
+                        first_lb_idx = i
+                    lb_name = str(dev_info.get("name", ""))
+                    if default_out_name and default_out_name in lb_name:
+                        return i
+            return first_lb_idx
+        except Exception as e:
+            print(f"[AudioRecorder] Error resolviendo loopback predeterminado: {e}")
+        return None
+
+    def get_default_loopback_index(self):
+        with self.pa_lock:
+            return self._find_default_loopback_index_locked()
+
     def get_devices(self):
         """Devuelve una lista de todos los dispositivos de audio disponibles con su estado y volumen."""
-        devices = []
+        loopback_devices = []
+        input_devices = []
         with self.pa_lock:
+            default_lb_idx = self._find_default_loopback_index_locked()
             try:
                 wasapi_info = self.pa.get_host_api_info_by_type(pyaudio.paWASAPI)
                 for i in range(self.pa.get_device_count()):
@@ -170,13 +221,14 @@ class AudioRecorder:
                         name = f"[Sistema] {dev_info['name']}"
                         # Recuperar estado/volumen actual si existe
                         state = self.active_sources.get(i, {"active": False, "volume": 1.0})
-                        devices.append({
+                        loopback_devices.append({
                             "index": i,
                             "name": name,
                             "type": "loopback",
                             "channels": dev_info["maxInputChannels"],
                             "active": state["active"],
-                            "volume": state["volume"]
+                            "volume": state["volume"],
+                            "is_default": (i == default_lb_idx),
                         })
             except Exception as e:
                 print(f"Error detectando WASAPI loopback: {e}")
@@ -187,18 +239,42 @@ class AudioRecorder:
                     if dev_info["maxInputChannels"] > 0 and not dev_info["isLoopbackDevice"]:
                         name = dev_info["name"]
                         state = self.active_sources.get(i, {"active": False, "volume": 1.0})
-                        devices.append({
+                        input_devices.append({
                             "index": i,
                             "name": name,
                             "type": "input",
                             "channels": dev_info["maxInputChannels"],
                             "active": state["active"],
-                            "volume": state["volume"]
+                            "volume": state["volume"],
+                            "is_default": False,
                         })
                 except:
                     pass
+
+        # Colocar primero el dispositivo de salida predeterminado de Windows
+        loopback_devices.sort(key=lambda d: (0 if d.get("is_default") else 1))
+        devices = loopback_devices + input_devices
         self.cached_devices = devices
         return devices
+
+    def activate_default_windows_loopback(self, deactivate_others: bool = True):
+        """Activa el dispositivo de audio del PC configurado como predeterminado en Windows."""
+        devs = self.get_devices()
+        default_dev = next((d for d in devs if d.get("type") == "loopback" and d.get("is_default")), None)
+        if default_dev is None:
+            default_dev = next((d for d in devs if d.get("type") == "loopback"), None)
+
+        if deactivate_others:
+            for d in devs:
+                self.set_source_state(d["index"], False, float(d.get("volume", 1.0)))
+
+        if default_dev is not None:
+            self.set_source_state(default_dev["index"], True, 1.0)
+            refreshed = self.get_devices()
+            return next((d for d in refreshed if d["index"] == default_dev["index"]), default_dev)
+
+        self.get_devices()
+        return None
 
     def set_source_state(self, device_index, active, volume=1.0):
         """Activa/desactiva y ajusta el volumen de un dispositivo."""

@@ -24,7 +24,7 @@ Diseñada para un flujo sencillo, sin bases de datos ni metadatos innecesarios, 
 ## Recorrido visual
 
 ### 1. Captura en Streaming o Archivo de Vídeo / Audio
-Graba directamente lo que suena en tu PC (**WASAPI Loopback**: navegador, reuniones, YouTube, clases online...) y/o tu micrófono con mezclador, vúmetros y pregrabación; o arrastra cualquier vídeo o audio local (incluso multipista) para extraer su `.mp3`.
+Graba directamente lo que suena en tu PC (**WASAPI Loopback**: navegador, reuniones, YouTube, clases online...) y/o tu micrófono con mezclador, vúmetros y pregrabación; o arrastra cualquier vídeo o audio local (incluso multipista) para extraer su `.mp3`. Al iniciar una **nueva sesión**, se activa automáticamente el **dispositivo de audio del PC predeterminado en Windows** (`Predet.`) con **15 segundos de pregrabación** por defecto.
 
 ![Pestaña 1 - Captura Streaming y Fuente](Capturas/1%20Fuente.png)
 

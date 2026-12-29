@@ -377,12 +377,15 @@ def _sync_ai_providers(cfg: Dict[str, Any]) -> None:
     cfg["omniroute_model"] = providers["omniroute"]["model"]
 
 
+DEFAULT_PRE_RECORD_SECONDS = 15
+
+
 def default_config() -> Dict[str, Any]:
     return {
         "work_dir": DEFAULT_WORK_DIR,
         "theme": "dark",
         "pre_record_enabled": True,
-        "pre_record_seconds": 5,
+        "pre_record_seconds": DEFAULT_PRE_RECORD_SECONDS,
         "channel_selection": "stereo",
         "master_volume": 1.0,
         "mixer_devices": {},
@@ -595,23 +598,61 @@ app.add_middleware(
 
 # Inicializar grabadora de audio del sistema / micrófono
 recorder = AudioRecorder()
-recorder.pre_recording_enabled = bool(config.get("pre_record_enabled", True))
-recorder.buffer_duration = float(config.get("pre_record_seconds", 5))
-recorder.max_buffer_chunks = max(1, int((recorder.buffer_duration * recorder.sample_rate) / recorder.chunk_size))
+recorder.set_pre_record(
+    bool(config.get("pre_record_enabled", True)),
+    float(config.get("pre_record_seconds", DEFAULT_PRE_RECORD_SECONDS)),
+)
 recorder.channel_selection = config.get("channel_selection", "stereo")
 recorder.master_volume = float(config.get("master_volume", 1.0))
+
+
+def _apply_default_capture_settings(persist: bool = True) -> List[Dict[str, Any]]:
+    """Restablece los valores por defecto de la Pestaña 1:
+    1. Pregrabación activada a 15 seg.
+    2. Dispositivo de audio del PC predeterminado en Windows activado.
+    """
+    config["pre_record_enabled"] = True
+    config["pre_record_seconds"] = DEFAULT_PRE_RECORD_SECONDS
+    recorder.set_pre_record(True, DEFAULT_PRE_RECORD_SECONDS)
+
+    activated = recorder.activate_default_windows_loopback(deactivate_others=True)
+    devs = recorder.get_devices()
+    mixer_map: Dict[str, Dict[str, Any]] = {}
+    for d in devs:
+        mixer_map[d["name"]] = {
+            "active": bool(d.get("active", False)),
+            "volume": float(d.get("volume", 1.0)),
+        }
+    config["mixer_devices"] = mixer_map
+    if persist:
+        save_config()
+    if activated:
+        print(f"[mixer] Dispositivo predeterminado de Windows activado: {activated['name']}")
+    return devs
+
 
 saved_mixer = config.get("mixer_devices", {})
 try:
     devs = recorder.get_devices()
+    matched_any_saved = False
     for d in devs:
         name = d["name"]
         idx = d["index"]
-        if name in saved_mixer:
+        if isinstance(saved_mixer, dict) and name in saved_mixer:
             st = saved_mixer[name]
             recorder.set_source_state(idx, bool(st.get("active", False)), float(st.get("volume", 1.0)))
+            matched_any_saved = True
         else:
             recorder.set_source_state(idx, False, 1.0)
+
+    if not matched_any_saved:
+        activated = recorder.activate_default_windows_loopback(deactivate_others=True)
+        if activated:
+            config.setdefault("mixer_devices", {})[activated["name"]] = {
+                "active": True,
+                "volume": 1.0,
+            }
+            save_config()
 except Exception as e:
     print(f"[mixer] Error cargando config inicial: {e}")
 
@@ -669,7 +710,7 @@ class MixerDeviceUpdateRequest(BaseModel):
 
 class StartRecordingRequest(BaseModel):
     devices: List[DeviceState] = []
-    buffer_seconds: int = 5
+    buffer_seconds: int = DEFAULT_PRE_RECORD_SECONDS
     buffer_enabled: bool = True
     work_dir: Optional[str] = None
     base_name: Optional[str] = None
@@ -960,14 +1001,22 @@ def update_session_state(req: SessionUpdateRequest):
 
 @app.post("/state/reset")
 def reset_session_state():
-    """Limpia los datos de la sesión actual manteniendo el prompt actual y la configuración."""
+    """Limpia los datos de la sesión actual manteniendo el prompt actual y la configuración de IA/Whisper,
+    y restablece la Pestaña 1 a sus valores por defecto (pregrabación 15 seg y audio predeterminado de Windows)."""
     current_prompt = session_state.get("current_prompt_text", "")
     session_state.clear()
     session_state.update(default_session_state(config))
     if current_prompt:
         session_state["current_prompt_text"] = current_prompt
     save_session_state()
-    return {"status": "success", "session": session_state}
+
+    devices = _apply_default_capture_settings(persist=True)
+    return {
+        "status": "success",
+        "session": session_state,
+        "config": config,
+        "devices": devices,
+    }
 
 
 @app.post("/shutdown")
@@ -1140,11 +1189,7 @@ def set_pre_record_config(req: PreRecordConfigRequest):
     config["pre_record_seconds"] = max(1, min(60, int(req.seconds)))
     save_config()
 
-    recorder.pre_recording_enabled = req.enabled
-    recorder.buffer_duration = float(config["pre_record_seconds"])
-    recorder.max_buffer_chunks = max(
-        1, int((recorder.buffer_duration * recorder.sample_rate) / recorder.chunk_size)
-    )
+    recorder.set_pre_record(req.enabled, float(config["pre_record_seconds"]))
     return {"status": "success", "config": config}
 
 
@@ -1153,11 +1198,7 @@ def start_recording(req: StartRecordingRequest):
     if recorder.is_recording:
         return {"status": "already_recording", "file": recorder.recording_file_path}
 
-    recorder.pre_recording_enabled = req.buffer_enabled
-    recorder.buffer_duration = float(max(1, req.buffer_seconds))
-    recorder.max_buffer_chunks = max(
-        1, int((recorder.buffer_duration * recorder.sample_rate) / recorder.chunk_size)
-    )
+    recorder.set_pre_record(req.buffer_enabled, float(max(1, req.buffer_seconds)))
 
     if req.devices:
         devs = recorder.get_devices()
