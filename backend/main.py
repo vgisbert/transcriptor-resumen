@@ -139,7 +139,7 @@ AI_PROVIDER_CATALOG: Dict[str, Dict[str, Any]] = {
         "short_label": "Gemini",
         "protocol": "gemini",
         "default_endpoint": "",
-        "default_model": "gemini-2.5-flash",
+        "default_model": "gemini-3.5-flash-lite",
         "default_api_version": "",
         "requires_key": True,
         "show_endpoint": False,
@@ -147,9 +147,9 @@ AI_PROVIDER_CATALOG: Dict[str, Dict[str, Any]] = {
         "endpoint_placeholder": "",
         "key_placeholder": "AIza... (clave de Google AI Studio)",
         "model_label": "Modelo Gemini",
-        "model_placeholder": "gemini-2.5-flash",
+        "model_placeholder": "gemini-3.5-flash-lite",
         "hint": "Usa tu API Key de Google AI Studio (aistudio.google.com).",
-        "suggested_models": ["gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash", "gemini-1.5-pro"],
+        "suggested_models": ["gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-2.5-flash", "gemini-2.5-pro"],
     },
     "azure_openai": {
         "id": "azure_openai",
@@ -371,7 +371,7 @@ def _sync_ai_providers(cfg: Dict[str, Any]) -> None:
 
     cfg["ai_providers"] = providers
     cfg["api_key"] = providers["gemini"]["api_key"]
-    cfg["gemini_model"] = providers["gemini"]["model"] or "gemini-2.5-flash"
+    cfg["gemini_model"] = providers["gemini"]["model"] or "gemini-3.5-flash-lite"
     cfg["omniroute_endpoint"] = providers["omniroute"]["endpoint"]
     cfg["omniroute_api_key"] = providers["omniroute"]["api_key"]
     cfg["omniroute_model"] = providers["omniroute"]["model"]
@@ -399,7 +399,7 @@ def default_config() -> Dict[str, Any]:
         "whisper_replacements": [],
         "ai_provider": "gemini",
         "api_key": "",
-        "gemini_model": "gemini-2.5-flash",
+        "gemini_model": "gemini-3.5-flash-lite",
         "omniroute_endpoint": "http://localhost:20128/v1",
         "omniroute_api_key": "",
         "omniroute_model": "",
@@ -2040,11 +2040,28 @@ def _test_ai_provider_internal(
                     name = str(getattr(m, "name", "")).replace("models/", "")
                     if name:
                         models_list.append(name)
+            unique_models = sorted(list(set(models_list)))
+            # Priorizar los modelos Gemini más recientes / recomendados al principio de la lista
+            def _gemini_sort_key(name: str):
+                low = name.lower()
+                if low == "gemini-3.5-flash-lite":
+                    return (0, low)
+                if low == "gemini-3.5-flash":
+                    return (1, low)
+                if low.startswith("gemini-3"):
+                    return (2, low)
+                if low.startswith("gemini-2.5"):
+                    return (3, low)
+                if low.startswith("gemini-"):
+                    return (4, low)
+                return (5, low)
+
+            ordered_models = sorted(unique_models, key=_gemini_sort_key)
             return {
                 "status": "success",
                 "connected": True,
-                "models": sorted(list(set(models_list))) or meta["suggested_models"],
-                "message": f"Conexión exitosa con Google Gemini ({len(models_list)} modelos disponibles).",
+                "models": ordered_models or meta["suggested_models"],
+                "message": f"Conexión exitosa con Google Gemini ({len(ordered_models)} modelos disponibles).",
             }
         except Exception as ex:
             return {"status": "error", "connected": False, "models": [], "message": f"Error conectando con Gemini: {ex}"}
@@ -2230,7 +2247,7 @@ def query_ai_completion(prompt: str, provider: Optional[str] = None, temperature
                 status_code=400,
                 detail="API Key de Gemini no configurada. Configúrala en Ajustes o importa desde Notas_Tags.",
             )
-        model_name = model or "gemini-2.5-flash"
+        model_name = model or "gemini-3.5-flash-lite"
         try:
             import google.generativeai as genai
 
@@ -2252,7 +2269,13 @@ def query_ai_completion(prompt: str, provider: Optional[str] = None, temperature
                 "model": model_name,
             }
         except Exception as ex:
-            raise HTTPException(status_code=500, detail=f"Error en Google Gemini: {ex}")
+            err_str = str(ex)
+            if "no longer available" in err_str.lower() or "404" in err_str:
+                err_str = (
+                    f"{err_str} — Consejo: abre Ajustes y cambia el Modelo Gemini "
+                    f"(por ejemplo a 'gemini-3.5-flash-lite')."
+                )
+            raise HTTPException(status_code=500, detail=f"Error en Google Gemini: {err_str}")
 
     if protocol == "anthropic":
         if not api_key:

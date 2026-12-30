@@ -280,7 +280,9 @@ echo.
 :: [6/6] MODELO LOCAL DE WHISPER
 :: ====================================================================
 echo [6/6] Comprobando modelo local de Whisper...
-backend\.venv\Scripts\python.exe -c "import sys; sys.path.insert(0, 'backend'); import whisper_pipeline as wp; cuda_ok, _, hw = wp.check_cuda_available(); rec = wp.get_recommended_whisper_model(cuda_ok); models_dir = wp.get_local_whisper_models_dir(); installed = [m['id'] for m in wp.list_installed_whisper_models() if m['installed']]; print(f'   Directorio de modelos: {models_dir}'); print(f'   Modelos instalados: {installed}') if installed else None; (print(f'   [OK] Modelo listo ({installed})') if installed else (print(f'   Descargando modelo recomendado \"{rec}\" ({hw})...'), wp.ensure_whisper_model(rec, log_callback=lambda m: print('   ', m)), print(f'   [OK] Modelo \"{rec}\" descargado correctamente.')))"
+set "PYTHONUNBUFFERED=1"
+set "HF_HUB_DISABLE_XET=1"
+backend\.venv\Scripts\python.exe -u -c "import sys; sys.path.insert(0, 'backend'); import whisper_pipeline as wp; cuda_ok, _, hw = wp.check_cuda_available(); rec = wp.get_recommended_whisper_model(cuda_ok); models_dir = wp.get_local_whisper_models_dir(); installed = [m['id'] for m in wp.list_installed_whisper_models() if m['installed']]; print(f'   Directorio de modelos: {models_dir}', flush=True); print(f'   Modelos instalados: {installed}', flush=True) if installed else None; (print(f'   [OK] Modelo listo ({installed})', flush=True) if installed else (print(f'   Descargando modelo recomendado \"{rec}\" ({hw}; puede tardar varios minutos)...', flush=True), wp.ensure_whisper_model(rec), print(f'   [OK] Modelo \"{rec}\" descargado correctamente.', flush=True)))"
 if errorlevel 1 (
     echo   [AVISO] No se pudo verificar o descargar el modelo Whisper ahora. Se descargara automaticamente al transcribir.
 )

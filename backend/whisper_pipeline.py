@@ -42,6 +42,15 @@ WHISPER_MODEL_REPOS: Dict[str, List[str]] = {
     ],
 }
 
+WHISPER_MODEL_EXPECTED_MB: Dict[str, float] = {
+    "tiny": 75.0,
+    "base": 145.0,
+    "small": 465.0,
+    "medium": 1460.0,
+    "large-v3-turbo": 1550.0,
+    "large-v3": 2950.0,
+}
+
 _LANGUAGE_INITIAL_PROMPTS: Dict[str, str] = {
     "es": "Transcripción en español, con puntuación correcta, comas, puntos y signos de interrogación.",
     "en": "Transcript in English, with proper punctuation, commas, and periods.",
@@ -537,17 +546,41 @@ def ensure_whisper_model(
     if installed_dir is not None:
         return installed_dir
 
+    # Usar descarga HTTP directa estándar (evita bloqueos de hf-xet en redes/antivirus Windows 10
+    # y permite mostrar progreso real en MB aunque la salida esté redirigida a un log)
+    os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
+    from huggingface_hub import constants as hf_constants
     from huggingface_hub import snapshot_download
+
+    if os.environ.get("HF_HUB_DISABLE_XET", "1") == "1" and hasattr(hf_constants, "HF_HUB_DISABLE_XET"):
+        hf_constants.HF_HUB_DISABLE_XET = True
 
     model_dir = get_local_whisper_models_dir() / raw_size
     model_bin = model_dir / "model.bin"
     model_dir.mkdir(parents=True, exist_ok=True)
     sig_params = inspect.signature(snapshot_download).parameters
+    expected_mb = WHISPER_MODEL_EXPECTED_MB.get(raw_size, 500.0)
+
+    def _dir_size_bytes(root: Path) -> int:
+        total = 0
+        try:
+            for f in root.rglob("*"):
+                try:
+                    if f.is_file():
+                        total += f.stat().st_size
+                except OSError:
+                    pass
+        except OSError:
+            pass
+        return total
 
     last_exc: Optional[Exception] = None
     for repo_id in WHISPER_MODEL_REPOS[raw_size]:
-        msg = f"Descargando modelo Whisper '{raw_size}' ({repo_id}) en '{model_dir}'..."
-        print(f"[whisper] {msg}")
+        msg = (
+            f"Descargando modelo Whisper '{raw_size}' (~{int(expected_mb)} MB, {repo_id}) "
+            f"en '{model_dir}'..."
+        )
+        print(f"[whisper] {msg}", flush=True)
         if log_callback is not None:
             log_callback(msg)
 
@@ -557,7 +590,46 @@ def ensure_whisper_model(
         }
         if "local_dir_use_symlinks" in sig_params:
             dl_kwargs["local_dir_use_symlinks"] = False
+        if "max_workers" in sig_params:
+            dl_kwargs["max_workers"] = 2
 
+        stop_monitor = threading.Event()
+        start_ts = time.monotonic()
+        initial_bytes = _dir_size_bytes(model_dir)
+
+        def _progress_monitor() -> None:
+            last_reported_bytes = initial_bytes
+            last_report_ts = start_ts
+            while not stop_monitor.wait(5.0):
+                cur_bytes = _dir_size_bytes(model_dir)
+                now = time.monotonic()
+                elapsed = max(0.1, now - start_ts)
+                delta_mb = max(0.0, (cur_bytes - initial_bytes) / (1024 * 1024))
+                cur_mb = cur_bytes / (1024 * 1024)
+                speed_mbs = delta_mb / elapsed
+                pct = min(99, int((cur_mb / max(1.0, expected_mb)) * 100))
+                if cur_bytes != last_reported_bytes or (now - last_report_ts) >= 15.0:
+                    if speed_mbs >= 0.01:
+                        prog_msg = (
+                            f"Descargando '{raw_size}': {cur_mb:.1f} / ~{int(expected_mb)} MB "
+                            f"(~{pct}% · {speed_mbs:.2f} MB/s)..."
+                        )
+                    else:
+                        prog_msg = (
+                            f"Descargando '{raw_size}': {cur_mb:.1f} / ~{int(expected_mb)} MB "
+                            f"(~{pct}% · conectando con Hugging Face)..."
+                        )
+                    print(f"[whisper] {prog_msg}", flush=True)
+                    if log_callback is not None:
+                        try:
+                            log_callback(prog_msg)
+                        except Exception:
+                            pass
+                    last_reported_bytes = cur_bytes
+                    last_report_ts = now
+
+        mon_thread = threading.Thread(target=_progress_monitor, daemon=True)
+        mon_thread.start()
         try:
             snapshot_download(**dl_kwargs)
             if model_bin.is_file() and model_bin.stat().st_size > 1_000_000:
@@ -567,7 +639,10 @@ def ensure_whisper_model(
             )
         except Exception as exc:
             last_exc = exc
-            print(f"[whisper] Aviso descargando '{repo_id}': {exc}")
+            print(f"[whisper] Aviso descargando '{repo_id}': {exc}", flush=True)
+        finally:
+            stop_monitor.set()
+            mon_thread.join(timeout=1.0)
 
     raise RuntimeError(
         f"No se pudo descargar el modelo Whisper '{raw_size}': {last_exc}"

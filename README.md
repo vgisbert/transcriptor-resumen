@@ -47,7 +47,7 @@ Edita libremente las instrucciones del resumen, guarda tus propias plantillas re
 ![Pestaña 4 - Prompt y Resumen IA](Capturas/Resumen%20IA.png)
 
 ### 5. Ajustes: Multi-proveedor IA y Whisper Local
-Compatible con **11 proveedores de IA** (guardando las credenciales de cada uno por separado): **Google Gemini**, **Microsoft Azure OpenAI / AI Foundry**, **Microsoft GitHub Models**, **OpenAI**, **Anthropic Claude**, **Groq**, **DeepSeek**, **Mistral AI**, **OpenRouter**, **Ollama (Local)** y **OmniRoute / OpenAI compatible**. Además detecta y reutiliza modelos Whisper locales ya existentes en el equipo.
+Compatible con **11 proveedores de IA** (guardando las credenciales de cada uno por separado): **Google Gemini** (`gemini-3.5-flash-lite` por defecto), **Microsoft Azure OpenAI / AI Foundry**, **Microsoft GitHub Models**, **OpenAI**, **Anthropic Claude**, **Groq**, **DeepSeek**, **Mistral AI**, **OpenRouter**, **Ollama (Local)** y **OmniRoute / OpenAI compatible**. Al pulsar **Probar conexión y listar modelos**, todos los modelos disponibles se cargan en un desplegable completo sincronizado con el campo editable. Además detecta y reutiliza modelos Whisper locales ya existentes en el equipo y muestra progreso en vivo (MB y velocidad) durante las descargas.
 
 ![Ajustes de Transcripción e IA](Capturas/Ajustes.png)
 

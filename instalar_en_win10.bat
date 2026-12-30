@@ -507,7 +507,9 @@ popd
 :: ====================================================================
 echo.
 echo [7/8] Comprobando modelo local de Whisper y creando acceso directo...
-backend\.venv\Scripts\python.exe -c "import sys; sys.path.insert(0, 'backend'); import whisper_pipeline as wp; cuda_ok, _, hw = wp.check_cuda_available(); rec = wp.get_recommended_whisper_model(cuda_ok); models_dir = wp.get_local_whisper_models_dir(); installed = [m for m in wp.list_installed_whisper_models() if m['installed']]; print(f'  Motor detectado: {hw}'); print(f'  Destino descargas nuevas: {models_dir}'); (print('  [OK] Modelos reutilizados:', [f\"{m['id']} ({m['source']})\" for m in installed]) if installed else (print(f'  Descargando modelo recomendado \"{rec}\" (primera vez)...'), wp.ensure_whisper_model(rec, log_callback=lambda m: print('  ', m)), print(f'  [OK] Modelo \"{rec}\" descargado.')))"
+set "PYTHONUNBUFFERED=1"
+set "HF_HUB_DISABLE_XET=1"
+backend\.venv\Scripts\python.exe -u -c "import sys; sys.path.insert(0, 'backend'); import whisper_pipeline as wp; cuda_ok, _, hw = wp.check_cuda_available(); rec = wp.get_recommended_whisper_model(cuda_ok); models_dir = wp.get_local_whisper_models_dir(); installed = [m for m in wp.list_installed_whisper_models() if m['installed']]; print(f'  Motor detectado: {hw}', flush=True); print(f'  Destino descargas nuevas: {models_dir}', flush=True); (print('  [OK] Modelos reutilizados:', [f\"{m['id']} ({m['source']})\" for m in installed], flush=True) if installed else (print(f'  Descargando modelo recomendado \"{rec}\" (primera vez; puede tardar varios minutos segun tu conexion)...', flush=True), wp.ensure_whisper_model(rec), print(f'  [OK] Modelo \"{rec}\" descargado.', flush=True)))"
 if errorlevel 1 (
     echo   [AVISO] No se pudo descargar el modelo Whisper ahora. Se descargara automaticamente en la primera transcripcion.
 )

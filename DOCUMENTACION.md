@@ -89,14 +89,15 @@ El lanzador realiza automáticamente:
 4. **Pestaña 4 — Prompt y Resumen IA**:
    - Edita libremente las instrucciones (Prompt), guarda o crea plantillas persistentes y elige enviar el **Texto completo** o los **Subtítulos con tiempos `[mm:ss]`**.
    - Botones **✨ Enviar instrucciones a la IA (Generar Resumen)** y **+ Guardar al resumen.txt** (para encadenar varios prompts sobre la misma transcripción).
-   - En **Ajustes**, selecciona y configura tu proveedor de IA preferido (cada proveedor guarda sus propias credenciales de forma independiente en `config.json` y dispone de botón **Probar conexión y listar modelos**):
-     - **Google Gemini**
+   - En **Ajustes**, selecciona y configura tu proveedor de IA preferido (cada proveedor guarda sus propias credenciales de forma independiente en `config.json` y dispone de botón **Probar conexión y listar modelos**, que rellena un desplegable completo con todos los modelos devueltos junto al campo de edición manual):
+     - **Google Gemini** (`gemini-3.5-flash-lite` por defecto, ordenando primero los modelos más recientes)
      - **Microsoft Azure OpenAI / AI Foundry** (endpoint de recurso, clave, deployment/modelo y `api-version`)
      - **Microsoft GitHub Models** (token de GitHub, con modelos como `gpt-4o-mini`, `gpt-4o`, `Phi-4`, `Llama 3.3`, `DeepSeek-R1`)
      - **OpenAI (ChatGPT API)**
      - **Anthropic (Claude)**
      - **Groq**, **DeepSeek**, **Mistral AI**, **OpenRouter**
      - **Ollama (IA Local)** y **OmniRoute / Servidor OpenAI compatible**
+   - Descarga de modelos Whisper con `HF_HUB_DISABLE_XET=1` (descarga HTTP directa reanudable) y reporte de progreso en vivo (MB descargados, porcentaje aproximado y velocidad en MB/s) tanto en consola/instalador como en **Ajustes**.
    - También dispones de un botón para importar en 1 clic tus claves de IA y ajustes de Whisper desde `D:\Documentos\Antigravity\Notas_Tags\config.json` si existe.
 5. **Salidas**:
    - Pulsa **Guardar Todo (MP3 + TXT)** en la barra superior para exportar de una vez `<nombre>.mp3`, `<nombre>_transcripcion.txt` y `<nombre>_resumen.txt` en la **carpeta del archivo de origen** (o en la carpeta de salida por defecto si aún no hay archivo de origen), y opcionalmente `.srt` / `.vtt` desde la Pestaña 2.

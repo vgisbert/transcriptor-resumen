@@ -31,6 +31,7 @@ bin/
 # Paquetes de exportación limpia y comprimidos
 # ==========================================
 paquete_win10_limpio/
+actualizacion_remota/
 *.zip
 *.7z
 *.rar

@@ -7,6 +7,7 @@
     session: {},
     aiCatalog: {},
     aiDrafts: {},
+    aiFetchedModels: {},
     aiEditingProvider: 'gemini',
     devices: [],
     activePage: 'capture',
@@ -2296,14 +2297,36 @@
     };
   }
 
-  function populateAiModelsDatalist(modelsList) {
-    const dl = $('aiModelsDatalist');
-    dl.innerHTML = '';
-    Array.from(new Set((modelsList || []).filter(Boolean))).forEach((m) => {
+  function populateAiModelsSelect(modelsList, currentValue = '') {
+    const sel = $('cfgAiModelSelect');
+    if (!sel) return;
+    const unique = Array.from(new Set((modelsList || []).map((m) => String(m || '').trim()).filter(Boolean)));
+    const cur = String(currentValue || '').trim();
+    sel.innerHTML = '';
+
+    if (cur && !unique.includes(cur)) {
+      const customOpt = document.createElement('option');
+      customOpt.value = cur;
+      customOpt.textContent = `${cur} (actual)`;
+      sel.appendChild(customOpt);
+    }
+
+    if (!unique.length) {
+      const emptyOpt = document.createElement('option');
+      emptyOpt.value = '';
+      emptyOpt.textContent = 'Pulsa "Probar conexión" para listar modelos...';
+      sel.appendChild(emptyOpt);
+      sel.value = cur || '';
+      return;
+    }
+
+    unique.forEach((m) => {
       const opt = document.createElement('option');
       opt.value = m;
-      dl.appendChild(opt);
+      opt.textContent = m;
+      sel.appendChild(opt);
     });
+    sel.value = cur && Array.from(sel.options).some((o) => o.value === cur) ? cur : unique[0];
   }
 
   function renderSelectedAiProviderFields(pid) {
@@ -2320,6 +2343,10 @@
       };
     }
     const draft = state.aiDrafts[meta.id];
+    const fetched = state.aiFetchedModels[meta.id] || [];
+    const modelOptions = fetched.length
+      ? [...fetched, ...(meta.suggested_models || [])]
+      : (meta.suggested_models || []);
     $('cfgAiHint').textContent = meta.hint || '';
     $('cfgAiEndpointGroup').style.display = meta.show_endpoint ? 'flex' : 'none';
     $('cfgAiEndpoint').placeholder = meta.endpoint_placeholder || 'https://...';
@@ -2329,10 +2356,12 @@
     $('cfgAiKey').type = 'password';
     $('btnToggleAiKey').textContent = 'Ver';
     $('cfgAiKey').value = draft.api_key || '';
-    $('cfgAiModelLabel').textContent = meta.model_label || 'Modelo';
+    $('cfgAiModelLabel').textContent = fetched.length
+      ? `${meta.model_label || 'Modelo'} (${fetched.length} disponibles)`
+      : (meta.model_label || 'Modelo');
     $('cfgAiModel').placeholder = meta.model_placeholder || '';
     $('cfgAiModel').value = draft.model || '';
-    populateAiModelsDatalist(meta.suggested_models || []);
+    populateAiModelsSelect(modelOptions, draft.model || '');
     $('cfgAiApiVersionGroup').style.display = meta.show_api_version ? 'flex' : 'none';
     $('cfgAiModelGroup').className = meta.show_api_version ? 'form-group' : 'form-group full';
     $('cfgAiApiVersion').value = draft.api_version || meta.default_api_version || '';
@@ -2418,11 +2447,16 @@
       });
       $('aiTestResult').textContent = res.message;
       const meta = state.aiCatalog[pid] || {};
-      populateAiModelsDatalist([...(res.models || []), ...(meta.suggested_models || [])]);
-      if (res.connected && !$('cfgAiModel').value && res.models && res.models.length) {
-        $('cfgAiModel').value = res.models[0];
+      const returnedModels = Array.isArray(res.models) ? res.models.filter(Boolean) : [];
+      if (returnedModels.length) {
+        state.aiFetchedModels[pid] = returnedModels;
+        $('cfgAiModelLabel').textContent = `${meta.model_label || 'Modelo'} (${returnedModels.length} disponibles)`;
+      }
+      if (res.connected && !$('cfgAiModel').value && returnedModels.length) {
+        $('cfgAiModel').value = returnedModels[0];
         captureCurrentAiDraft();
       }
+      populateAiModelsSelect([...returnedModels, ...(meta.suggested_models || [])], $('cfgAiModel').value);
       toast(res.message, res.connected ? 'success' : 'error', 4200);
     } catch (err) {
       $('aiTestResult').textContent = err.message;
@@ -3144,6 +3178,21 @@
     $('cfgAiProvider').addEventListener('change', () => {
       captureCurrentAiDraft();
       renderSelectedAiProviderFields($('cfgAiProvider').value);
+    });
+    $('cfgAiModelSelect').addEventListener('change', () => {
+      const val = $('cfgAiModelSelect').value;
+      if (val) {
+        $('cfgAiModel').value = val;
+        captureCurrentAiDraft();
+      }
+    });
+    $('cfgAiModel').addEventListener('input', () => {
+      const val = $('cfgAiModel').value.trim();
+      const sel = $('cfgAiModelSelect');
+      if (sel && Array.from(sel.options).some((o) => o.value === val)) {
+        sel.value = val;
+      }
+      captureCurrentAiDraft();
     });
     $('btnTestAiProvider').addEventListener('click', testSelectedAiProvider);
     $('btnToggleAiKey').addEventListener('click', () => {
