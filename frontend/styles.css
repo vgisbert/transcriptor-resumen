@@ -973,6 +973,10 @@ html:not(.dark) .btn-success {
   line-height: 1.72;
   color: var(--text);
 }
+.editor-textarea::selection {
+  background: var(--warning-soft);
+  color: var(--text);
+}
 
 /* PAGE 4: Prompt + AI Summary */
 .prompt-textarea {

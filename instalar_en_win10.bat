@@ -14,6 +14,8 @@ if /I "%~1"=="--worker" goto :worker_start
 set "NO_PAUSE=0"
 if /I "%~1"=="--no-pause" set "NO_PAUSE=1"
 
+set "SCRIPT_SELF=%~f0"
+set "INSTALL_DIR=%~dp0"
 set "LOG_FILE=%~dp0instalacion_win10.log"
 echo Guardando registro completo en: "%LOG_FILE%"
 echo.
@@ -23,12 +25,12 @@ del "%RC_FILE%" >nul 2>&1
 
 powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "$ErrorActionPreference = 'Continue'; " ^
-  "$log = '%LOG_FILE%'; " ^
-  "$hdr = @('====================================================================', '  LOG DE INSTALACION - Transcriptor y Resumen IA', ('  Fecha: ' + (Get-Date -Format 'yyyy-MM-dd HH:mm:ss')), '  Carpeta: %~dp0', '====================================================================', ''); " ^
+  "$log = $env:LOG_FILE; " ^
+  "$hdr = @('====================================================================', '  LOG DE INSTALACION - Transcriptor y Resumen IA', ('  Fecha: ' + (Get-Date -Format 'yyyy-MM-dd HH:mm:ss')), ('  Carpeta: ' + $env:INSTALL_DIR), '====================================================================', ''); " ^
   "Set-Content -Path $log -Value $hdr -Encoding UTF8; " ^
-  "& cmd.exe /d /c '\"%~f0\" --worker' 2>&1 | ForEach-Object { $line = $_.ToString(); Write-Host $line; Add-Content -Path $log -Value $line -Encoding UTF8 }; " ^
+  "& cmd.exe /d /c ('\"' + $env:SCRIPT_SELF + '\" --worker') 2>&1 | ForEach-Object { $line = if ($_ -is [System.Management.Automation.ErrorRecord]) { $_.Exception.Message } else { $_.ToString() }; Write-Host $line; Add-Content -Path $log -Value $line -Encoding UTF8 }; " ^
   "$code = $LASTEXITCODE; " ^
-  "Set-Content -Path '%RC_FILE%' -Value $code -Encoding ASCII"
+  "Set-Content -Path $env:RC_FILE -Value $code -Encoding ASCII"
 
 set "INSTALL_RC=1"
 if exist "%RC_FILE%" (
@@ -58,6 +60,7 @@ exit /b %INSTALL_RC%
 :: WORKER PRINCIPAL DE INSTALACION (sin bloques if(...) con parentesis)
 :: ====================================================================
 :worker_start
+set "INSTALL_DIR=%~dp0"
 
 :: Respetar variables de entorno existentes (HF_HOME, HF_HUB_CACHE,
 :: WHISPER_MODELS_DIR, UV_CACHE_DIR, PIP_CACHE_DIR, PNPM_HOME...).
@@ -78,6 +81,22 @@ echo   INSTALADOR COMPLETO PARA WINDOWS 10 - Transcriptor y Resumen IA
 echo ====================================================================
 echo Carpeta de instalacion: "%~dp0"
 echo Usuario: %USERNAME% ^| Arquitectura: %PROCESSOR_ARCHITECTURE%
+
+echo "%~dp0" | findstr /I "OneDrive" >nul 2>&1
+if not errorlevel 1 (
+    echo.
+    echo [AVISO] La carpeta esta dentro de OneDrive. La sincronizacion en tiempo real
+    echo         puede bloquear archivos al crear backend\.venv o frontend\node_modules.
+    echo         Recomendacion: si ocurre algun fallo, mueve la carpeta a una ruta local
+    echo         corta como C:\Transcriptor-Resumen y ejecuta de nuevo este instalador.
+)
+powershell -NoProfile -Command "if ($env:INSTALL_DIR.Length -gt 85) { exit 1 } else { exit 0 }" >nul 2>&1
+if errorlevel 1 (
+    echo.
+    echo [AVISO] La ruta de instalacion es larga ^(%~dp0^). En Windows 10 esto puede
+    echo         superar el limite de 260 caracteres al instalar librerias de Python o Node.
+    echo         Recomendacion: extrae el proyecto en una carpeta corta ^(ej. C:\Transcriptor-Resumen^).
+)
 echo.
 
 :: ====================================================================
@@ -194,12 +213,14 @@ goto :node_ok
 echo   [AVISO] Node.js no detectado o desactualizado. Instalando Node.js LTS...
 set "NODE_INSTALLED=0"
 where winget >nul 2>&1
-if not errorlevel 1 (
-    winget install --id OpenJS.NodeJS.LTS -e --accept-source-agreements --accept-package-agreements
-    if exist "%ProgramFiles%\nodejs\node.exe" set "NODE_INSTALLED=1"
-)
+if errorlevel 1 goto :node_msi_fallback
+
+winget install --id OpenJS.NodeJS.LTS -e --accept-source-agreements --accept-package-agreements
+if exist "%ProgramFiles%\nodejs\node.exe" set "NODE_INSTALLED=1"
+if exist "%LOCALAPPDATA%\Programs\nodejs\node.exe" set "NODE_INSTALLED=1"
 if "%NODE_INSTALLED%"=="1" goto :node_post_install
 
+:node_msi_fallback
 echo   Descargando instalador oficial de Node.js 22 LTS ^(x64^)...
 call :download_file "https://nodejs.org/dist/v22.14.0/node-v22.14.0-x64.msi" "%TEMP%\node-v22-x64.msi"
 if errorlevel 1 (
@@ -212,6 +233,7 @@ del "%TEMP%\node-v22-x64.msi" >nul 2>&1
 
 :node_post_install
 if exist "%ProgramFiles%\nodejs\node.exe" set "PATH=%ProgramFiles%\nodejs;%APPDATA%\npm;%PATH%"
+if exist "%LOCALAPPDATA%\Programs\nodejs\node.exe" set "PATH=%LOCALAPPDATA%\Programs\nodejs;%APPDATA%\npm;%PATH%"
 where node >nul 2>&1
 if errorlevel 1 (
     echo   [ERROR] Node.js no quedo disponible tras la instalacion. Reinicia Windows o instala Node.js LTS manualmente.
@@ -251,17 +273,32 @@ goto :ffmpeg_ok
 :instalar_ffmpeg
 echo   [AVISO] FFmpeg / FFprobe no encontrado. Instalando...
 where winget >nul 2>&1
-if not errorlevel 1 (
-    winget install --id Gyan.FFmpeg -e --accept-source-agreements --accept-package-agreements
-    if exist "%LOCALAPPDATA%\Microsoft\WinGet\Links\ffmpeg.exe" (
-        set "PATH=%LOCALAPPDATA%\Microsoft\WinGet\Links;%PATH%"
-        call :ensure_user_path "%LOCALAPPDATA%\Microsoft\WinGet\Links"
-    )
+if errorlevel 1 goto :ffmpeg_zip_fallback
+
+winget install --id Gyan.FFmpeg -e --accept-source-agreements --accept-package-agreements
+if exist "%LOCALAPPDATA%\Microsoft\WinGet\Links\ffmpeg.exe" (
+    set "PATH=%LOCALAPPDATA%\Microsoft\WinGet\Links;%PATH%"
+    call :ensure_user_path "%LOCALAPPDATA%\Microsoft\WinGet\Links"
+)
+
+:: Si WinGet instalo el paquete sin crear enlace en Links, localizar bin\ffmpeg.exe dentro de WinGet\Packages
+where ffmpeg >nul 2>&1
+if not errorlevel 1 goto :ffmpeg_ok
+set "WG_FFMPEG_DIR="
+powershell -NoProfile -Command "$f = Get-ChildItem -Path (Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Packages') -Recurse -Filter 'ffmpeg.exe' -ErrorAction SilentlyContinue | Select-Object -First 1; if ($f) { Write-Output $f.DirectoryName }" > "%TEMP%\tr_ff_dir.tmp" 2>nul
+if exist "%TEMP%\tr_ff_dir.tmp" (
+    set /p WG_FFMPEG_DIR=<"%TEMP%\tr_ff_dir.tmp"
+    del "%TEMP%\tr_ff_dir.tmp" >nul 2>&1
+)
+if not "%WG_FFMPEG_DIR%"=="" if exist "%WG_FFMPEG_DIR%\ffmpeg.exe" (
+    set "PATH=%WG_FFMPEG_DIR%;%PATH%"
+    call :ensure_user_path "%WG_FFMPEG_DIR%"
 )
 
 where ffmpeg >nul 2>&1
 if not errorlevel 1 goto :ffmpeg_ok
 
+:ffmpeg_zip_fallback
 echo   Descargando FFmpeg portable oficial ^(gyan.dev essentials^)...
 call :download_file "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip" "%TEMP%\ffmpeg-release-essentials.zip"
 if errorlevel 1 (
@@ -269,7 +306,7 @@ if errorlevel 1 (
     goto :fin_error
 )
 echo   Descomprimiendo ffmpeg.exe y ffprobe.exe en "%LOCALAPPDATA%\Programs\ffmpeg\bin"...
-powershell -NoProfile -ExecutionPolicy Bypass -Command "Expand-Archive -Path '$env:TEMP\ffmpeg-release-essentials.zip' -DestinationPath '$env:LOCALAPPDATA\Programs\ffmpeg_tmp' -Force; $bin = Get-ChildItem -Path '$env:LOCALAPPDATA\Programs\ffmpeg_tmp' -Recurse -Filter 'ffmpeg.exe' | Select-Object -First 1; if ($bin) { New-Item -ItemType Directory -Force '$env:LOCALAPPDATA\Programs\ffmpeg\bin' | Out-Null; Copy-Item (Join-Path $bin.DirectoryName '*.exe') '$env:LOCALAPPDATA\Programs\ffmpeg\bin' -Force }; Remove-Item '$env:LOCALAPPDATA\Programs\ffmpeg_tmp' -Recurse -Force -ErrorAction SilentlyContinue"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$zip = Join-Path $env:TEMP 'ffmpeg-release-essentials.zip'; $tmp = Join-Path $env:LOCALAPPDATA 'Programs\ffmpeg_tmp'; $dst = Join-Path $env:LOCALAPPDATA 'Programs\ffmpeg\bin'; Expand-Archive -Path $zip -DestinationPath $tmp -Force; $bin = Get-ChildItem -Path $tmp -Recurse -Filter 'ffmpeg.exe' | Select-Object -First 1; if ($bin) { New-Item -ItemType Directory -Force -Path $dst | Out-Null; Copy-Item (Join-Path $bin.DirectoryName '*.exe') -Destination $dst -Force }; Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue"
 del "%TEMP%\ffmpeg-release-essentials.zip" >nul 2>&1
 set "PATH=%LOCALAPPDATA%\Programs\ffmpeg\bin;%PATH%"
 call :ensure_user_path "%LOCALAPPDATA%\Programs\ffmpeg\bin"
@@ -315,17 +352,63 @@ if "%RECREAR_VENV%"=="0" (
 )
 
 echo   Creando entorno virtual aislado en backend\.venv...
-if exist "backend\.venv" rmdir /s /q "backend\.venv" >nul 2>&1
+if exist "backend\.venv" (
+    rmdir /s /q "backend\.venv" >nul 2>&1
+    if exist "backend\.venv" (
+        timeout /t 2 /nobreak >nul 2>&1
+        rmdir /s /q "backend\.venv" >nul 2>&1
+    )
+)
+if exist "backend\.venv" (
+    echo   [AVISO] No se pudo borrar completamente backend\.venv ^(puede estar bloqueado por OneDrive o un proceso^).
+)
+
+set "VENV_OK=0"
 where uv >nul 2>&1
-if not errorlevel 1 (
-    uv venv --python "%PYTHON_EXE%" backend\.venv
-) else (
-    "%PYTHON_EXE%" -m venv backend\.venv
+if errorlevel 1 goto :venv_con_python
+uv venv --python "%PYTHON_EXE%" backend\.venv
+if not errorlevel 1 if exist "backend\.venv\Scripts\python.exe" (
+    set "VENV_OK=1"
+    goto :venv_listo
 )
+echo   [AVISO] uv venv no pudo crear backend\.venv; reintentando con python -m venv...
+
+:venv_con_python
+"%PYTHON_EXE%" -m venv --clear backend\.venv
+if not errorlevel 1 if exist "backend\.venv\Scripts\python.exe" (
+    set "VENV_OK=1"
+    goto :venv_listo
+)
+
+echo   [AVISO] python -m venv fallo ^(frecuente con OneDrive/antivirus en ensurepip^). Reintentando en dos pasos...
+if exist "backend\.venv" (
+    timeout /t 2 /nobreak >nul 2>&1
+    rmdir /s /q "backend\.venv" >nul 2>&1
+)
+"%PYTHON_EXE%" -m venv --clear --without-pip backend\.venv
+if errorlevel 1 goto :venv_error
+if not exist "backend\.venv\Scripts\python.exe" goto :venv_error
+
+echo   Inicializando pip dentro de backend\.venv...
+backend\.venv\Scripts\python.exe -m ensurepip --default-pip
 if errorlevel 1 (
-    echo   [ERROR] No se pudo crear backend\.venv.
-    goto :fin_error
+    echo   [AVISO] ensurepip devolvio un aviso; se comprobara pip al instalar paquetes.
 )
+set "VENV_OK=1"
+goto :venv_listo
+
+:venv_error
+echo   [ERROR] No se pudo crear backend\.venv usando "%PYTHON_EXE%".
+echo           Causas habituales en Windows 10:
+echo             1. Carpeta dentro de OneDrive ^(sincronizacion bloqueando archivos^).
+echo             2. Ruta demasiado larga ^(%~dp0^).
+echo             3. Antivirus / Acceso controlado a carpetas bloqueando python.exe.
+echo           Solucion recomendada: mueve la carpeta a C:\Transcriptor-Resumen y reintenta.
+goto :fin_error
+
+:venv_listo
+if not exist "backend\.venv\Scripts\python.exe" goto :venv_error
+echo   [OK] Entorno virtual backend\.venv creado correctamente.
 
 :verificar_deps_py
 if not exist "backend\requirements.txt" (
@@ -346,14 +429,31 @@ if "%NVIDIA_GPU%"=="" (
 )
 
 echo   Instalando librerias Python desde %REQ_TO_INSTALL% ^(puede tardar unos minutos^)...
+set "PIP_RC=1"
 where uv >nul 2>&1
-if not errorlevel 1 (
-    uv pip install --python backend\.venv\Scripts\python.exe -r "%REQ_TO_INSTALL%"
-) else (
-    backend\.venv\Scripts\python.exe -m pip install --upgrade pip
-    backend\.venv\Scripts\python.exe -m pip install -r "%REQ_TO_INSTALL%"
-)
+if errorlevel 1 goto :instalar_deps_pip
+
+uv pip install --python backend\.venv\Scripts\python.exe -r "%REQ_TO_INSTALL%"
 set "PIP_RC=%ERRORLEVEL%"
+if "%PIP_RC%"=="0" goto :deps_py_post
+
+echo   [AVISO] uv pip fallo ^(codigo %PIP_RC%^); reintentando con --link-mode=copy...
+uv pip install --link-mode=copy --python backend\.venv\Scripts\python.exe -r "%REQ_TO_INSTALL%"
+set "PIP_RC=%ERRORLEVEL%"
+if "%PIP_RC%"=="0" goto :deps_py_post
+echo   [AVISO] uv pip sigue fallando; usando pip estandar de Python...
+
+:instalar_deps_pip
+backend\.venv\Scripts\python.exe -m pip --version >nul 2>&1
+if errorlevel 1 (
+    echo   Instalando pip en backend\.venv con ensurepip...
+    backend\.venv\Scripts\python.exe -m ensurepip --default-pip
+)
+backend\.venv\Scripts\python.exe -m pip install --upgrade pip
+backend\.venv\Scripts\python.exe -m pip install -r "%REQ_TO_INSTALL%"
+set "PIP_RC=%ERRORLEVEL%"
+
+:deps_py_post
 if exist "%TEMP%\tr_req_cpu.txt" del "%TEMP%\tr_req_cpu.txt" >nul 2>&1
 if not "%PIP_RC%"=="0" (
     echo   [ERROR] Fallo instalando las dependencias de Python ^(codigo %PIP_RC%^).
@@ -390,7 +490,7 @@ if errorlevel 1 (
 if exist "node_modules\electron\dist\electron.exe" goto :electron_ok
 
 echo   [AVISO] Restaurando binario de Electron desde cache local...
-powershell -NoProfile -Command "$zip = Get-ChildItem -Path $env:LOCALAPPDATA\electron\Cache -Recurse -Filter 'electron-*.zip' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1; if ($zip) { Expand-Archive -Path $zip.FullName -DestinationPath 'node_modules\electron\dist' -Force; [System.IO.File]::WriteAllText((Join-Path (Get-Location) 'node_modules\electron\path.txt'), 'electron.exe') }"
+powershell -NoProfile -Command "$cache = Join-Path $env:LOCALAPPDATA 'electron\Cache'; $zip = Get-ChildItem -Path $cache -Recurse -Filter 'electron-*.zip' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1; if ($zip) { Expand-Archive -Path $zip.FullName -DestinationPath 'node_modules\electron\dist' -Force; [System.IO.File]::WriteAllText((Join-Path (Get-Location) 'node_modules\electron\path.txt'), 'electron.exe') }"
 
 if not exist "node_modules\electron\dist\electron.exe" (
     popd
@@ -444,7 +544,7 @@ if not errorlevel 1 (
     if not errorlevel 1 if exist "%DL_OUT%" exit /b 0
 )
 echo   Usando PowerShell ^(TLS 1.2^) para descargar...
-powershell -NoProfile -ExecutionPolicy Bypass -Command "[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; Invoke-WebRequest -Uri '%DL_URL%' -OutFile '%DL_OUT%' -UseBasicParsing"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; Invoke-WebRequest -Uri $env:DL_URL -OutFile $env:DL_OUT -UseBasicParsing"
 if errorlevel 1 exit /b 1
 if not exist "%DL_OUT%" exit /b 1
 exit /b 0
@@ -453,7 +553,7 @@ exit /b 0
 set "NEW_DIR=%~1"
 if "%NEW_DIR%"=="" exit /b 0
 if not exist "%NEW_DIR%" exit /b 0
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$d = '%NEW_DIR%'.TrimEnd('\'); $cur = [Environment]::GetEnvironmentVariable('Path', 'User'); if (-not $cur) { $cur = '' }; $parts = $cur -split ';' | Where-Object { $_.Trim() -ne '' }; $exists = $parts | Where-Object { $_.TrimEnd('\').ToLower() -eq $d.ToLower() }; if (-not $exists) { $updated = ($parts + $d) -join ';'; [Environment]::SetEnvironmentVariable('Path', $updated, 'User') }" >nul 2>&1
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$d = $env:NEW_DIR.TrimEnd('\'); $cur = [Environment]::GetEnvironmentVariable('Path', 'User'); if (-not $cur) { $cur = '' }; $parts = $cur -split ';' | Where-Object { $_.Trim() -ne '' }; $exists = $parts | Where-Object { $_.TrimEnd('\').ToLower() -eq $d.ToLower() }; if (-not $exists) { $updated = ($parts + $d) -join ';'; [Environment]::SetEnvironmentVariable('Path', $updated, 'User') }" >nul 2>&1
 exit /b 0
 
 :fin_error

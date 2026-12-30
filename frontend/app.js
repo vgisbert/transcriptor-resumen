@@ -38,9 +38,16 @@
     panOriginStart: 0,
     panOriginEnd: 1,
     rafId: null,
-    // Buscar / sustituir
+    // Buscar / sustituir (Página 2)
     findMatches: [], // cue indices
     findMatchCursor: -1,
+    // Edición, Undo/Redo y Buscar/Sustituir (Página 3: Texto Completo)
+    fulltextUndoStack: [],
+    fulltextRedoStack: [],
+    fulltextLastCommittedText: '',
+    fulltextUndoBurstMs: 0,
+    fulltextFindMatches: [], // [{ start, end }]
+    fulltextFindCursor: -1,
     // Modales y timers
     promptModalMode: 'new',
     ws: null,
@@ -265,6 +272,8 @@
 
     $('btnUndoCues').disabled = state.undoStack.length === 0;
     $('btnRedoCues').disabled = state.redoStack.length === 0;
+    if ($('btnUndoFulltext')) $('btnUndoFulltext').disabled = state.fulltextUndoStack.length === 0;
+    if ($('btnRedoFulltext')) $('btnRedoFulltext').disabled = state.fulltextRedoStack.length === 0;
   }
 
   // --- Sincronización automática inversa: Texto Completo (Pestaña 3) -> Subtítulos (Pestaña 2) ---
@@ -1208,7 +1217,232 @@
     const includeTs = $('includeTimestampsCheck').checked;
     const text = cuesToParagraphsLocal(state.cues, includeTs);
     $('transcriptEditor').value = text;
+    state.fulltextLastCommittedText = text;
+    state.fulltextUndoBurstMs = 0;
+    if ($('findBarFulltext') && $('findBarFulltext').classList.contains('open')) {
+      runFindInFulltext({ keepCursor: true, focusEditor: false });
+    }
     updateAllCounters();
+  }
+
+  // --- Gestión de Texto Completo (Pestaña 3: Undo/Redo y Buscar/Sustituir) ---
+  function pushFulltextUndoSnapshot(force = false) {
+    const ta = $('transcriptEditor');
+    if (!ta) return;
+    const prevText = state.fulltextLastCommittedText;
+    const now = Date.now();
+    if (!force && (now - state.fulltextUndoBurstMs) <= 900 && state.fulltextUndoStack.length > 0) {
+      return;
+    }
+    const last = state.fulltextUndoStack[state.fulltextUndoStack.length - 1];
+    if (!last || last.text !== prevText) {
+      state.fulltextUndoStack.push({
+        text: prevText,
+        selectionStart: ta.selectionStart || 0,
+        selectionEnd: ta.selectionEnd || 0,
+      });
+      if (state.fulltextUndoStack.length > 50) state.fulltextUndoStack.shift();
+      state.fulltextRedoStack = [];
+    }
+  }
+
+  function applyFulltextValue(newText, { selStart = null, selEnd = null, syncNow = true } = {}) {
+    const ta = $('transcriptEditor');
+    if (!ta) return;
+    ta.value = newText;
+    state.fulltextLastCommittedText = newText;
+    state.fulltextUndoBurstMs = 0;
+    if (selStart !== null && selEnd !== null) {
+      const clampedStart = Math.max(0, Math.min(newText.length, selStart));
+      const clampedEnd = Math.max(clampedStart, Math.min(newText.length, selEnd));
+      try { ta.setSelectionRange(clampedStart, clampedEnd); } catch {}
+    }
+    if (state.cues.length > 0) {
+      if (syncNow) {
+        if (state.reverseSyncTimer) {
+          clearTimeout(state.reverseSyncTimer);
+          state.reverseSyncTimer = null;
+        }
+        syncSubtitlesFromFullText();
+      } else {
+        scheduleReverseSyncFromFullText();
+      }
+    }
+    if ($('findBarFulltext') && $('findBarFulltext').classList.contains('open')) {
+      runFindInFulltext({ keepCursor: true, focusEditor: false });
+    }
+    updateAllCounters();
+    schedulePersistSession();
+  }
+
+  function undoFulltext() {
+    if (!state.fulltextUndoStack.length) return;
+    const ta = $('transcriptEditor');
+    state.fulltextRedoStack.push({
+      text: ta.value,
+      selectionStart: ta.selectionStart || 0,
+      selectionEnd: ta.selectionEnd || 0,
+    });
+    const snap = state.fulltextUndoStack.pop();
+    applyFulltextValue(snap.text, {
+      selStart: snap.selectionStart,
+      selEnd: snap.selectionEnd,
+      syncNow: true,
+    });
+    toast('Cambio deshecho.', 'info', 1800);
+  }
+
+  function redoFulltext() {
+    if (!state.fulltextRedoStack.length) return;
+    const ta = $('transcriptEditor');
+    state.fulltextUndoStack.push({
+      text: ta.value,
+      selectionStart: ta.selectionStart || 0,
+      selectionEnd: ta.selectionEnd || 0,
+    });
+    const snap = state.fulltextRedoStack.pop();
+    applyFulltextValue(snap.text, {
+      selStart: snap.selectionStart,
+      selEnd: snap.selectionEnd,
+      syncNow: true,
+    });
+    toast('Cambio rehecho.', 'info', 1800);
+  }
+
+  function scrollTextareaToRange(ta, start, end, focusEditor = false) {
+    if (!ta) return;
+    const prevActive = document.activeElement;
+    // Medir altura real del texto previo mediante un espejo ligero para centrar la coincidencia
+    try {
+      const style = window.getComputedStyle(ta);
+      const mirror = document.createElement('div');
+      mirror.style.position = 'fixed';
+      mirror.style.visibility = 'hidden';
+      mirror.style.pointerEvents = 'none';
+      mirror.style.top = '-9999px';
+      mirror.style.left = '-9999px';
+      mirror.style.whiteSpace = 'pre-wrap';
+      mirror.style.wordWrap = 'break-word';
+      mirror.style.overflowWrap = 'break-word';
+      mirror.style.boxSizing = style.boxSizing;
+      mirror.style.width = `${ta.clientWidth}px`;
+      mirror.style.padding = style.padding;
+      mirror.style.fontFamily = style.fontFamily;
+      mirror.style.fontSize = style.fontSize;
+      mirror.style.fontWeight = style.fontWeight;
+      mirror.style.lineHeight = style.lineHeight;
+      mirror.style.letterSpacing = style.letterSpacing;
+      mirror.textContent = ta.value.slice(0, start);
+      const marker = document.createElement('span');
+      marker.textContent = ta.value.slice(start, end) || '\u200b';
+      mirror.appendChild(marker);
+      document.body.appendChild(mirror);
+      const targetTop = Math.max(0, marker.offsetTop - Math.max(40, ta.clientHeight * 0.35));
+      mirror.remove();
+      ta.scrollTop = targetTop;
+    } catch {}
+
+    if (focusEditor) {
+      ta.focus({ preventScroll: true });
+      ta.setSelectionRange(start, end);
+    } else {
+      try { ta.setSelectionRange(start, end); } catch {}
+      if (prevActive && prevActive !== ta && typeof prevActive.focus === 'function') {
+        prevActive.focus({ preventScroll: true });
+      }
+    }
+  }
+
+  function updateFulltextFindUI() {
+    const total = state.fulltextFindMatches.length;
+    const pos = total > 0 && state.fulltextFindCursor >= 0 ? state.fulltextFindCursor + 1 : 0;
+    $('findCountLabelFulltext').textContent = `${pos} / ${total}`;
+  }
+
+  function highlightCurrentFulltextMatch(focusEditor = false) {
+    if (!state.fulltextFindMatches.length || state.fulltextFindCursor < 0) return;
+    const m = state.fulltextFindMatches[state.fulltextFindCursor];
+    if (!m) return;
+    scrollTextareaToRange($('transcriptEditor'), m.start, m.end, focusEditor);
+  }
+
+  function runFindInFulltext({ keepCursor = false, startFromPos = null, focusEditor = false } = {}) {
+    const query = $('findInputFulltext').value;
+    const text = $('transcriptEditor').value || '';
+    state.fulltextFindMatches = [];
+    if (query) {
+      const hay = text.toLowerCase();
+      const needle = query.toLowerCase();
+      let idx = 0;
+      while ((idx = hay.indexOf(needle, idx)) !== -1) {
+        state.fulltextFindMatches.push({ start: idx, end: idx + needle.length });
+        idx += needle.length;
+      }
+    }
+    if (!state.fulltextFindMatches.length) {
+      state.fulltextFindCursor = -1;
+    } else if (startFromPos !== null) {
+      const found = state.fulltextFindMatches.findIndex((m) => m.start >= startFromPos);
+      state.fulltextFindCursor = found >= 0 ? found : 0;
+    } else if (keepCursor && state.fulltextFindCursor >= 0) {
+      state.fulltextFindCursor = Math.min(state.fulltextFindCursor, state.fulltextFindMatches.length - 1);
+    } else {
+      state.fulltextFindCursor = 0;
+    }
+    updateFulltextFindUI();
+    if (state.fulltextFindCursor >= 0) {
+      highlightCurrentFulltextMatch(focusEditor);
+    }
+  }
+
+  function stepFulltextFindMatch(delta, focusEditor = false) {
+    if (!state.fulltextFindMatches.length) {
+      runFindInFulltext({ focusEditor });
+      return;
+    }
+    state.fulltextFindCursor = (state.fulltextFindCursor + delta + state.fulltextFindMatches.length) % state.fulltextFindMatches.length;
+    updateFulltextFindUI();
+    highlightCurrentFulltextMatch(focusEditor);
+  }
+
+  function replaceCurrentFulltextMatch() {
+    const query = $('findInputFulltext').value;
+    const repl = $('replaceInputFulltext').value;
+    if (!query || !state.fulltextFindMatches.length || state.fulltextFindCursor < 0) return;
+    const m = state.fulltextFindMatches[state.fulltextFindCursor];
+    const ta = $('transcriptEditor');
+    if (!m || !ta) return;
+
+    state.fulltextLastCommittedText = ta.value;
+    pushFulltextUndoSnapshot(true);
+
+    const before = ta.value.slice(0, m.start);
+    const after = ta.value.slice(m.end);
+    const updated = before + repl + after;
+    const nextSearchPos = m.start + repl.length;
+
+    applyFulltextValue(updated, { selStart: m.start, selEnd: nextSearchPos, syncNow: true });
+    runFindInFulltext({ startFromPos: nextSearchPos, focusEditor: true });
+  }
+
+  function replaceAllFulltextMatches() {
+    const query = $('findInputFulltext').value;
+    const repl = $('replaceInputFulltext').value;
+    if (!query || !state.fulltextFindMatches.length) return;
+    const ta = $('transcriptEditor');
+    if (!ta) return;
+
+    const count = state.fulltextFindMatches.length;
+    state.fulltextLastCommittedText = ta.value;
+    pushFulltextUndoSnapshot(true);
+
+    const esc = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const re = new RegExp(esc, 'gi');
+    const updated = ta.value.replace(re, () => repl);
+
+    applyFulltextValue(updated, { syncNow: true });
+    runFindInFulltext({ focusEditor: false });
+    toast(`Se sustituyeron ${count} coincidencias.`, 'success');
   }
 
   function autoResizeTextarea(ta) {
@@ -1676,6 +1910,10 @@
         state.cues = Array.isArray(res.cues) ? res.cues : [];
         state.subtitlesAutoModifiedAfterExport = false;
         $('transcriptEditor').value = res.text || cuesToParagraphsLocal(state.cues, $('includeTimestampsCheck').checked);
+        state.fulltextLastCommittedText = $('transcriptEditor').value;
+        state.fulltextUndoStack = [];
+        state.fulltextRedoStack = [];
+        state.fulltextUndoBurstMs = 0;
         renderSubtitleTable();
         drawWaveform();
         toast(`Transcripción lista: ${state.cues.length} subtítulos (${res.model_used} · ${res.device_used}).`, 'success');
@@ -1706,6 +1944,10 @@
       state.subtitlesAutoModifiedAfterExport = false;
       if (res.source_dir) state.session.source_dir = res.source_dir;
       $('transcriptEditor').value = res.text || cuesToParagraphsLocal(state.cues, $('includeTimestampsCheck').checked);
+      state.fulltextLastCommittedText = $('transcriptEditor').value;
+      state.fulltextUndoStack = [];
+      state.fulltextRedoStack = [];
+      state.fulltextUndoBurstMs = 0;
       renderSubtitleTable();
       drawWaveform();
       updateWorkDirChipUI();
@@ -2272,6 +2514,10 @@
       state.cues = Array.isArray(state.session.subtitles) ? state.session.subtitles : [];
       state.subtitlesAutoModifiedAfterExport = !!state.session.subtitles_auto_modified_after_export;
       $('transcriptEditor').value = state.session.transcription_text || cuesToParagraphsLocal(state.cues, $('includeTimestampsCheck').checked);
+      state.fulltextLastCommittedText = $('transcriptEditor').value;
+      state.fulltextUndoStack = [];
+      state.fulltextRedoStack = [];
+      state.fulltextUndoBurstMs = 0;
       $('summaryEditor').value = state.session.summary_text || '';
       $('promptEditor').value = state.session.current_prompt_text || '';
 
@@ -2431,6 +2677,36 @@
           e.preventDefault();
           redoCues();
         }
+      } else if (state.activePage === 'fulltext') {
+        const inFindInputs = document.activeElement === $('findInputFulltext') || document.activeElement === $('replaceInputFulltext');
+        if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'f' || e.key.toLowerCase() === 'h')) {
+          e.preventDefault();
+          const bar = $('findBarFulltext');
+          bar.classList.add('open');
+          const ta = $('transcriptEditor');
+          if (ta && ta.selectionEnd > ta.selectionStart) {
+            const sel = ta.value.slice(ta.selectionStart, ta.selectionEnd);
+            if (sel.length <= 80 && !sel.includes('\n')) {
+              $('findInputFulltext').value = sel;
+            }
+          }
+          $('findInputFulltext').focus();
+          $('findInputFulltext').select();
+          if ($('findInputFulltext').value) runFindInFulltext({ focusEditor: false });
+        } else if (e.key === 'Escape' && $('findBarFulltext').classList.contains('open')) {
+          e.preventDefault();
+          $('findBarFulltext').classList.remove('open');
+          state.fulltextFindMatches = [];
+          state.fulltextFindCursor = -1;
+          updateFulltextFindUI();
+          $('transcriptEditor').focus();
+        } else if (!inFindInputs && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) {
+          e.preventDefault();
+          undoFulltext();
+        } else if (!inFindInputs && (e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'y' || (e.shiftKey && e.key.toLowerCase() === 'z'))) {
+          e.preventDefault();
+          redoFulltext();
+        }
       }
     });
 
@@ -2495,6 +2771,16 @@
         state.cues = [];
         state.undoStack = [];
         state.redoStack = [];
+        state.fulltextUndoStack = [];
+        state.fulltextRedoStack = [];
+        state.fulltextLastCommittedText = '';
+        state.fulltextUndoBurstMs = 0;
+        state.fulltextFindMatches = [];
+        state.fulltextFindCursor = -1;
+        if ($('findBarFulltext')) $('findBarFulltext').classList.remove('open');
+        if ($('findInputFulltext')) $('findInputFulltext').value = '';
+        if ($('replaceInputFulltext')) $('replaceInputFulltext').value = '';
+        updateFulltextFindUI();
         state.wavePeaks = [];
         state.waveDuration = 0;
         state.cursorSec = 0;
@@ -2735,15 +3021,65 @@
     $('btnReplaceOne').addEventListener('click', replaceCurrentMatch);
     $('btnReplaceAll').addEventListener('click', replaceAllMatches);
 
-    // Página 3: Texto Completo (con sincronización automática inversa hacia Pestaña 2)
+    // Página 3: Texto Completo (edición con Undo/Redo, Buscar/Sustituir y sincronización inversa hacia Pestaña 2)
     $('baseNameInput').addEventListener('input', () => schedulePersistSession());
     $('transcriptEditor').addEventListener('input', () => {
+      pushFulltextUndoSnapshot(false);
+      state.fulltextLastCommittedText = $('transcriptEditor').value;
+      state.fulltextUndoBurstMs = Date.now();
+      if ($('findBarFulltext').classList.contains('open')) {
+        runFindInFulltext({ keepCursor: true, focusEditor: false });
+      }
       if (state.cues.length > 0) {
         scheduleReverseSyncFromFullText();
       }
       updateAllCounters();
       schedulePersistSession();
     });
+    $('btnUndoFulltext').addEventListener('click', undoFulltext);
+    $('btnRedoFulltext').addEventListener('click', redoFulltext);
+    $('btnToggleFindFulltext').addEventListener('click', () => {
+      const open = $('findBarFulltext').classList.toggle('open');
+      if (open) {
+        const ta = $('transcriptEditor');
+        if (ta && ta.selectionEnd > ta.selectionStart) {
+          const sel = ta.value.slice(ta.selectionStart, ta.selectionEnd);
+          if (sel.length <= 80 && !sel.includes('\n')) {
+            $('findInputFulltext').value = sel;
+          }
+        }
+        $('findInputFulltext').focus();
+        $('findInputFulltext').select();
+        if ($('findInputFulltext').value) runFindInFulltext({ focusEditor: false });
+      } else {
+        state.fulltextFindMatches = [];
+        state.fulltextFindCursor = -1;
+        updateFulltextFindUI();
+      }
+    });
+    $('btnCloseFindFulltext').addEventListener('click', () => {
+      $('findBarFulltext').classList.remove('open');
+      state.fulltextFindMatches = [];
+      state.fulltextFindCursor = -1;
+      updateFulltextFindUI();
+    });
+    $('findInputFulltext').addEventListener('input', () => runFindInFulltext({ focusEditor: false }));
+    $('findInputFulltext').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        stepFulltextFindMatch(e.shiftKey ? -1 : 1, false);
+      }
+    });
+    $('replaceInputFulltext').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        replaceCurrentFulltextMatch();
+      }
+    });
+    $('btnFindPrevFulltext').addEventListener('click', () => stepFulltextFindMatch(-1, true));
+    $('btnFindNextFulltext').addEventListener('click', () => stepFulltextFindMatch(1, true));
+    $('btnReplaceOneFulltext').addEventListener('click', replaceCurrentFulltextMatch);
+    $('btnReplaceAllFulltext').addEventListener('click', replaceAllFulltextMatches);
     $('includeTimestampsCheck').addEventListener('change', async () => {
       flushPendingReverseSync();
       try { await apiFetch('/config/update', { method: 'POST', body: JSON.stringify({ whisper_include_timestamps: $('includeTimestampsCheck').checked }) }); } catch {}

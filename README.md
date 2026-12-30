@@ -37,7 +37,7 @@ Transcribe localmente con **Faster-Whisper** (acelerado por GPU NVIDIA CUDA o CP
 ![Pestaña 2 - Transcripción y Subtítulos](Capturas/Transcripci%C3%B3n.png)
 
 ### 3. Texto Completo (sincronizado automáticamente)
-Agrupa los subtítulos en párrafos legibles listos para guardar en `.txt` (con opción de incluir marcas `[mm:ss]`). Cualquier corrección hecha aquí se sincroniza automáticamente de vuelta con los subtítulos de la Pestaña 2.
+Agrupa los subtítulos en párrafos legibles listos para guardar en `.txt` (con opción de incluir marcas `[mm:ss]`). Incluye las mismas herramientas de edición que la Pestaña 2 — **Deshacer (`Ctrl+Z`)**, **Rehacer (`Ctrl+Y`)** y **Buscar / Sustituir (`Ctrl+F`)** — y cualquier corrección hecha aquí se sincroniza automáticamente de vuelta con los subtítulos de la Pestaña 2.
 
 ![Pestaña 3 - Texto Completo](Capturas/Texto.png)
 
@@ -55,12 +55,12 @@ Compatible con **11 proveedores de IA** (guardando las credenciales de cada uno 
 
 ## Instalación rápida en Windows 10 / 11
 
-1. Descarga o clona este repositorio en una carpeta permanente (por ejemplo `C:\Programas\Transcriptor-Resumen`).
+1. Descarga o clona este repositorio en una carpeta local corta y permanente fuera de OneDrive (por ejemplo `C:\Transcriptor-Resumen` o `C:\Programas\Transcriptor-Resumen`).
 2. **Primera vez (con conexión a Internet)** — haz doble clic en:
    ```text
    instalar_en_win10.bat
    ```
-   Instala y configura automáticamente todo lo que falte (Visual C++ Redistributable, Python 3.12, Node.js LTS, FFmpeg/FFprobe, entorno aislado `backend\.venv`, Electron, modelo Whisper recomendado y acceso directo con icono), guardando un registro en `instalacion_win10.log` y ejecutando una verificación final completa.
+   Instala y configura automáticamente todo lo que falte (Visual C++ Redistributable, Python 3.12, Node.js LTS, FFmpeg/FFprobe, entorno aislado `backend\.venv` con *fallback* automático si falla `uv` o `ensurepip`, Electron, modelo Whisper recomendado y acceso directo con icono), guardando un registro en `instalacion_win10.log` y ejecutando una verificación final completa.
 3. **Uso diario** — abre el acceso directo **`Transcriptor y Resumen IA`** o ejecuta:
    ```text
    arrancar.bat
@@ -69,17 +69,17 @@ Compatible con **11 proveedores de IA** (guardando las credenciales de cada uno 
 
 ---
 
-## Atajos útiles en la revisión de subtítulos
+## Atajos útiles en la revisión y edición
 
-| Atajo / Acción | Función |
-| --- | --- |
-| `ESC` | Play / Pause (sale de edición y continúa siguiendo los subtítulos) |
-| Clic en un subtítulo | Pausa la reproducción y coloca la onda al inicio de ese subtítulo |
-| Clic / arrastre en la onda | Salta al instante exacto y centra el subtítulo correspondiente |
-| Rueda del ratón en la onda | Zoom in / Zoom out centrado en el cursor |
-| `Alt + ↑` / `Alt + ↓` | Salta al subtítulo anterior / siguiente posicionando el audio |
-| `Ctrl + F` / `Ctrl + H` | Abrir Buscar y Sustituir en subtítulos |
-| `Ctrl + Z` / `Ctrl + Y` | Deshacer / Rehacer cambios en subtítulos |
+| Atajo / Acción | Pestaña | Función |
+| --- | --- | --- |
+| `ESC` | 2 (Subtítulos) | Play / Pause (sale de edición y continúa siguiendo los subtítulos) |
+| Clic en un subtítulo | 2 (Subtítulos) | Pausa la reproducción y coloca la onda al inicio de ese subtítulo |
+| Clic / arrastre en la onda | 2 (Subtítulos) | Salta al instante exacto y centra el subtítulo correspondiente |
+| Rueda del ratón en la onda | 2 (Subtítulos) | Zoom in / Zoom out centrado en el cursor |
+| `Alt + ↑` / `Alt + ↓` | 2 (Subtítulos) | Salta al subtítulo anterior / siguiente posicionando el audio |
+| `Ctrl + F` / `Ctrl + H` | 2 y 3 | Abrir Buscar y Sustituir (en Pestaña 3 `ESC` cierra la barra) |
+| `Ctrl + Z` / `Ctrl + Y` | 2 y 3 | Deshacer / Rehacer cambios (con sincronización automática entre Pestañas 2 y 3) |
 
 ---
 

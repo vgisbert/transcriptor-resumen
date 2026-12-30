@@ -7,7 +7,7 @@ if /I "%~1"=="--no-pause" set "NO_PAUSE=1"
 
 cd /d "%~dp0"
 
-if exist "D:\Caches" (
+if /I "%~d0"=="D:" if exist "D:\Caches" (
     if not defined UV_CACHE_DIR set "UV_CACHE_DIR=D:\Caches\uv"
     if not defined PIP_CACHE_DIR set "PIP_CACHE_DIR=D:\Caches\pip"
 )
@@ -42,7 +42,7 @@ if "%PYTHON_EXE%"=="" (
 
 if not "%PYTHON_EXE%"=="" goto :python_listo
 
-echo   [AVISO] No se encontro Python 3.11/3.12. Descargando Python 3.12.10 (64 bits)...
+echo   [AVISO] No se encontro Python 3.11/3.12. Descargando Python 3.12.10 ^(64 bits^)...
 curl.exe -L -o "%TEMP%\python-3.12.10-amd64.exe" "https://www.python.org/ftp/python/3.12.10/python-3.12.10-amd64.exe"
 if errorlevel 1 (
     echo   [ERROR] No se pudo descargar Python 3.12.10. Verifica tu conexion a Internet.
@@ -67,7 +67,7 @@ set /p PY_DIR=<"%TEMP%\tr_py_dir.txt"
 del "%TEMP%\tr_py_dir.txt" >nul 2>&1
 set "PATH=%PY_DIR%;%PY_DIR%\Scripts;%PATH%"
 for /f "tokens=*" %%i in ('"%PYTHON_EXE%" --version 2^>^&1') do set "PY_VER=%%i"
-echo   [OK] %PY_VER% (%PYTHON_EXE%)
+echo   [OK] %PY_VER% ^(%PYTHON_EXE%^)
 echo.
 
 :: ====================================================================
@@ -75,6 +75,7 @@ echo.
 :: ====================================================================
 echo [2/6] Comprobando Node.js...
 if exist "%ProgramFiles%\nodejs\node.exe" set "PATH=%ProgramFiles%\nodejs;%APPDATA%\npm;%PATH%"
+if exist "%LOCALAPPDATA%\Programs\nodejs\node.exe" set "PATH=%LOCALAPPDATA%\Programs\nodejs;%APPDATA%\npm;%PATH%"
 where node >nul 2>&1
 if not errorlevel 1 goto :node_listo
 
@@ -94,6 +95,7 @@ if not errorlevel 1 (
 )
 
 if exist "%ProgramFiles%\nodejs\node.exe" set "PATH=%ProgramFiles%\nodejs;%APPDATA%\npm;%PATH%"
+if exist "%LOCALAPPDATA%\Programs\nodejs\node.exe" set "PATH=%LOCALAPPDATA%\Programs\nodejs;%APPDATA%\npm;%PATH%"
 where node >nul 2>&1
 if errorlevel 1 (
     echo   [ERROR] Node.js no quedo disponible en el PATH. Reinicia la terminal o instala Node.js LTS.
@@ -110,6 +112,7 @@ echo.
 :: ====================================================================
 echo [3/6] Comprobando FFmpeg y FFprobe...
 if exist "%LOCALAPPDATA%\Microsoft\WinGet\Links\ffmpeg.exe" set "PATH=%LOCALAPPDATA%\Microsoft\WinGet\Links;%PATH%"
+if exist "%LOCALAPPDATA%\Programs\ffmpeg\bin\ffmpeg.exe" set "PATH=%LOCALAPPDATA%\Programs\ffmpeg\bin;%PATH%"
 where ffmpeg >nul 2>&1
 if errorlevel 1 goto :instalar_ffmpeg
 where ffprobe >nul 2>&1
@@ -125,18 +128,18 @@ if not errorlevel 1 (
 )
 
 where ffmpeg >nul 2>&1
+if not errorlevel 1 goto :ffmpeg_listo
+
+echo   Descargando FFmpeg portable ^(gyan.dev essentials^) en "%LOCALAPPDATA%\Programs\ffmpeg"...
+curl.exe -L -o "%TEMP%\ffmpeg-release-essentials.zip" "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip"
 if errorlevel 1 (
-    echo   Descargando FFmpeg portable ^(gyan.dev essentials^) en "%LOCALAPPDATA%\Programs\ffmpeg"...
-    curl.exe -L -o "%TEMP%\ffmpeg-release-essentials.zip" "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip"
-    if errorlevel 1 (
-        echo   [ERROR] No se pudo descargar FFmpeg. Verifica tu conexion o instala FFmpeg manualmente.
-        goto :fin_error
-    )
-    powershell -NoProfile -Command "Expand-Archive -Path '$env:TEMP\ffmpeg-release-essentials.zip' -DestinationPath '$env:LOCALAPPDATA\Programs\ffmpeg_tmp' -Force; $bin = Get-ChildItem -Path '$env:LOCALAPPDATA\Programs\ffmpeg_tmp' -Recurse -Filter 'ffmpeg.exe' | Select-Object -First 1; if ($bin) { New-Item -ItemType Directory -Force '$env:LOCALAPPDATA\Programs\ffmpeg\bin' | Out-Null; Copy-Item (Join-Path $bin.DirectoryName '*.exe') '$env:LOCALAPPDATA\Programs\ffmpeg\bin' -Force }; Remove-Item '$env:LOCALAPPDATA\Programs\ffmpeg_tmp' -Recurse -Force -ErrorAction SilentlyContinue"
-    del "%TEMP%\ffmpeg-release-essentials.zip" >nul 2>&1
-    set "PATH=%LOCALAPPDATA%\Programs\ffmpeg\bin;%PATH%"
-    "%PYTHON_EXE%" -c "import winreg, os; b = os.path.join(os.environ['LOCALAPPDATA'], 'Programs', 'ffmpeg', 'bin'); k = winreg.OpenKey(winreg.HKEY_CURRENT_USER, 'Environment', 0, winreg.KEY_ALL_ACCESS); p, t = winreg.QueryValueEx(k, 'Path'); winreg.SetValueEx(k, 'Path', 0, t, f'{p};{b}') if b.lower() not in p.lower() else None" >nul 2>&1
+    echo   [ERROR] No se pudo descargar FFmpeg. Verifica tu conexion o instala FFmpeg manualmente.
+    goto :fin_error
 )
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$zip = Join-Path $env:TEMP 'ffmpeg-release-essentials.zip'; $tmp = Join-Path $env:LOCALAPPDATA 'Programs\ffmpeg_tmp'; $dst = Join-Path $env:LOCALAPPDATA 'Programs\ffmpeg\bin'; Expand-Archive -Path $zip -DestinationPath $tmp -Force; $bin = Get-ChildItem -Path $tmp -Recurse -Filter 'ffmpeg.exe' | Select-Object -First 1; if ($bin) { New-Item -ItemType Directory -Force -Path $dst | Out-Null; Copy-Item (Join-Path $bin.DirectoryName '*.exe') -Destination $dst -Force }; Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue"
+del "%TEMP%\ffmpeg-release-essentials.zip" >nul 2>&1
+set "PATH=%LOCALAPPDATA%\Programs\ffmpeg\bin;%PATH%"
+"%PYTHON_EXE%" -c "import winreg, os; b = os.path.join(os.environ['LOCALAPPDATA'], 'Programs', 'ffmpeg', 'bin'); k = winreg.OpenKey(winreg.HKEY_CURRENT_USER, 'Environment', 0, winreg.KEY_ALL_ACCESS); p, t = winreg.QueryValueEx(k, 'Path'); winreg.SetValueEx(k, 'Path', 0, t, f'{p};{b}') if b.lower() not in p.lower() else None" >nul 2>&1
 
 where ffmpeg >nul 2>&1
 if errorlevel 1 (
@@ -159,46 +162,66 @@ if "%RECREAR_VENV%"=="0" (
     if errorlevel 1 set "RECREAR_VENV=1"
 )
 
-if "%RECREAR_VENV%"=="1" (
-    echo   Creando entorno virtual aislado en backend\.venv...
-    if exist "backend\.venv" rmdir /s /q "backend\.venv" >nul 2>&1
-    where uv >nul 2>&1
-    if not errorlevel 1 (
-        uv venv --python "%PYTHON_EXE%" backend\.venv
-    ) else (
-        "%PYTHON_EXE%" -m venv backend\.venv
-    )
-    if errorlevel 1 (
-        echo   [ERROR] No se pudo crear backend\.venv.
-        goto :fin_error
-    )
-) else (
+if "%RECREAR_VENV%"=="0" (
     echo   [OK] Entorno virtual backend\.venv valido.
+    goto :verificar_deps
 )
 
+echo   Creando entorno virtual aislado en backend\.venv...
+if exist "backend\.venv" (
+    rmdir /s /q "backend\.venv" >nul 2>&1
+    if exist "backend\.venv" (
+        timeout /t 2 /nobreak >nul 2>&1
+        rmdir /s /q "backend\.venv" >nul 2>&1
+    )
+)
+
+where uv >nul 2>&1
+if errorlevel 1 goto :venv_std
+uv venv --python "%PYTHON_EXE%" backend\.venv
+if not errorlevel 1 if exist "backend\.venv\Scripts\python.exe" goto :verificar_deps
+
+:venv_std
+"%PYTHON_EXE%" -m venv --clear backend\.venv
+if not errorlevel 1 if exist "backend\.venv\Scripts\python.exe" goto :verificar_deps
+"%PYTHON_EXE%" -m venv --clear --without-pip backend\.venv
+if errorlevel 1 (
+    echo   [ERROR] No se pudo crear backend\.venv.
+    goto :fin_error
+)
+backend\.venv\Scripts\python.exe -m ensurepip --default-pip
+
+:verificar_deps
 if not exist "backend\requirements.txt" (
     echo   [ERROR] Falta backend\requirements.txt.
     goto :fin_error
 )
 
 backend\.venv\Scripts\python.exe -c "import fastapi, uvicorn, pyaudiowpatch, faster_whisper, ctranslate2, google.generativeai, requests, numpy, websockets" >nul 2>&1
-if errorlevel 1 (
-    echo   Instalando dependencias selladas desde backend\requirements.txt...
-    where uv >nul 2>&1
-    if not errorlevel 1 (
-        uv pip install --python backend\.venv\Scripts\python.exe -r backend\requirements.txt
-    ) else (
-        backend\.venv\Scripts\python.exe -m pip install --upgrade pip
-        backend\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
-    )
-    if errorlevel 1 (
-        echo   [ERROR] Fallo la instalacion de paquetes Python.
-        goto :fin_error
-    )
-) else (
+if not errorlevel 1 (
     echo   [OK] Todos los modulos Python requeridos estan instalados.
+    goto :check_modulos_py
 )
 
+echo   Instalando dependencias selladas desde backend\requirements.txt...
+where uv >nul 2>&1
+if errorlevel 1 goto :deps_std_pip
+uv pip install --python backend\.venv\Scripts\python.exe -r backend\requirements.txt
+if not errorlevel 1 goto :check_modulos_py
+uv pip install --link-mode=copy --python backend\.venv\Scripts\python.exe -r backend\requirements.txt
+if not errorlevel 1 goto :check_modulos_py
+
+:deps_std_pip
+backend\.venv\Scripts\python.exe -m pip --version >nul 2>&1
+if errorlevel 1 backend\.venv\Scripts\python.exe -m ensurepip --default-pip
+backend\.venv\Scripts\python.exe -m pip install --upgrade pip
+backend\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
+if errorlevel 1 (
+    echo   [ERROR] Fallo la instalacion de paquetes Python.
+    goto :fin_error
+)
+
+:check_modulos_py
 backend\.venv\Scripts\python.exe -c "import fastapi, uvicorn; print('   - FastAPI + Uvicorn OK')"
 backend\.venv\Scripts\python.exe -c "import faster_whisper, ctranslate2; print('   - Faster-Whisper + CTranslate2 OK')"
 backend\.venv\Scripts\python.exe -c "import pyaudiowpatch; print('   - PyAudioWPatch (WASAPI Loopback) OK')"
@@ -241,7 +264,7 @@ if "%NEED_ELECTRON%"=="1" (
 
 if not exist "node_modules\electron\dist\electron.exe" (
     echo   [AVISO] Restaurando binario de Electron desde cache local...
-    powershell -NoProfile -Command "$zip = Get-ChildItem -Path $env:LOCALAPPDATA\electron\Cache -Recurse -Filter 'electron-*.zip' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1; if ($zip) { Expand-Archive -Path $zip.FullName -DestinationPath 'node_modules\electron\dist' -Force; [System.IO.File]::WriteAllText((Join-Path (Get-Location) 'node_modules\electron\path.txt'), 'electron.exe') }"
+    powershell -NoProfile -Command "$cache = Join-Path $env:LOCALAPPDATA 'electron\Cache'; $zip = Get-ChildItem -Path $cache -Recurse -Filter 'electron-*.zip' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1; if ($zip) { Expand-Archive -Path $zip.FullName -DestinationPath 'node_modules\electron\dist' -Force; [System.IO.File]::WriteAllText((Join-Path (Get-Location) 'node_modules\electron\path.txt'), 'electron.exe') }"
 )
 
 if not exist "node_modules\electron\dist\electron.exe" (

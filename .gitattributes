@@ -1,0 +1,6 @@
+# Garantizar saltos de linea Windows (CRLF) en scripts .bat/.cmd/.ps1
+# Evita el error de cmd.exe "El sistema no encuentra la etiqueta por lotes especificada"
+# tanto en clones de Git como en descargas ZIP desde GitHub.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf

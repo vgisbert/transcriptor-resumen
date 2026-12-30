@@ -63,8 +63,12 @@ def build_export(make_zip: bool = False) -> Path:
             continue
         dst = EXPORT_DIR / rel
         dst.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(src, dst)
-        total_bytes += src.stat().st_size
+        if src.suffix.lower() in (".bat", ".cmd", ".ps1"):
+            raw = src.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
+            dst.write_bytes(raw)
+        else:
+            shutil.copy2(src, dst)
+        total_bytes += dst.stat().st_size
 
     if missing:
         raise FileNotFoundError(f"Faltan archivos requeridos para exportar: {missing}")

@@ -9,11 +9,13 @@ FFmpeg ni ningun otro requisito instalado previamente.
 ------------------------------------------------------------------------
 1. COPIAR LA CARPETA EN EL ORDENADOR DESTINO
 ------------------------------------------------------------------------
-Copia esta carpeta completa a una ubicacion permanente (por ejemplo:
-C:\Programas\Transcriptor-Resumen o D:\Transcriptor-Resumen).
-Evita rutas dentro de OneDrive o con permisos restringidos como
-"C:\Program Files" para que la aplicacion pueda guardar su configuracion
-y sesion sin pedir permisos de administrador.
+Copia esta carpeta completa a una ubicacion permanente y corta (por ejemplo:
+C:\Transcriptor-Resumen o D:\Transcriptor-Resumen).
+Evita rutas dentro de OneDrive, rutas largas con carpetas doblemente anidadas
+(ej. OneDrive\Documentos\transcriptor-resumen-main\transcriptor-resumen-main)
+o ubicaciones con permisos restringidos como "C:\Program Files", para que
+OneDrive no bloquee la creacion de backend\.venv ni node_modules y la app
+pueda guardar su configuracion sin pedir permisos de administrador.
 
 ------------------------------------------------------------------------
 2. INSTALACION AUTOMATICA (SOLO LA PRIMERA VEZ, CON INTERNET)

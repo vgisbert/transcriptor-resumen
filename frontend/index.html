@@ -357,6 +357,9 @@
               <span id="fulltextSyncBadge" class="badge badge-success">Sincronizado con subtítulos</span>
             </div>
             <div class="row-gap" style="flex-wrap:wrap;">
+              <button id="btnUndoFulltext" class="btn btn-sm" title="Deshacer cambio en texto completo (Ctrl+Z)" disabled>↶ Deshacer</button>
+              <button id="btnRedoFulltext" class="btn btn-sm" title="Rehacer cambio en texto completo (Ctrl+Y)" disabled>↷ Rehacer</button>
+              <button id="btnToggleFindFulltext" class="btn btn-sm" title="Buscar y sustituir en texto completo (Ctrl+F)">Buscar / Sustituir</button>
               <label class="row-gap hint-text" style="cursor:pointer;" title="Mostrar u ocultar marcas [mm:ss] en el texto completo">
                 <input id="includeTimestampsCheck" type="checkbox" />
                 Incluir [mm:ss]
@@ -366,6 +369,18 @@
               <button id="btnSaveTranscriptAs" class="btn btn-sm" title="Guardar el texto completo en formato .txt eligiendo ubicación y nombre">Como...</button>
               <button id="btnGoToAi" class="btn btn-sm btn-accent" title="Pasar a la Pestaña 4 para editar el prompt y generar el resumen con IA">Enviar a IA →</button>
             </div>
+          </div>
+
+          <!-- Barra Buscar / Sustituir (Texto Completo) -->
+          <div id="findBarFulltext" class="find-bar">
+            <input id="findInputFulltext" class="text-input" type="text" placeholder="Buscar en texto completo..." style="width:200px;" />
+            <input id="replaceInputFulltext" class="text-input" type="text" placeholder="Sustituir por..." style="width:190px;" />
+            <span id="findCountLabelFulltext" class="badge">0 / 0</span>
+            <button id="btnFindPrevFulltext" class="btn btn-xs" title="Ir a la coincidencia anterior (Shift+Enter)">◀</button>
+            <button id="btnFindNextFulltext" class="btn btn-xs" title="Ir a la siguiente coincidencia (Enter)">▶</button>
+            <button id="btnReplaceOneFulltext" class="btn btn-xs" title="Sustituir la coincidencia actual por el texto indicado">Sustituir</button>
+            <button id="btnReplaceAllFulltext" class="btn btn-xs btn-primary" title="Sustituir todas las coincidencias encontradas en el texto completo">Sustituir todo</button>
+            <button id="btnCloseFindFulltext" class="btn btn-xs btn-ghost" title="Cerrar la barra de búsqueda" style="margin-left:auto;">✕</button>
           </div>
 
           <textarea id="transcriptEditor" class="editor-textarea" placeholder="El texto completo se genera y sincroniza automáticamente con los subtítulos de la pestaña 2. Cualquier corrección que hagas aquí se aplicará también a los subtítulos..."></textarea>

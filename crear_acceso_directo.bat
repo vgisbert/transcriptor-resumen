@@ -1,5 +1,5 @@
 @echo off
-setlocal
+setlocal EnableExtensions
 title Crear Acceso Directo - Transcriptor y Resumen IA
 
 set "BASE_DIR=%~dp0"
@@ -10,10 +10,10 @@ set "LINK_LOCAL=%BASE_DIR%\Transcriptor y Resumen IA.lnk"
 
 powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "$ws = New-Object -ComObject WScript.Shell; " ^
-  "$sc = $ws.CreateShortcut('%LINK_LOCAL%'); " ^
-  "$sc.TargetPath = '%TARGET%'; " ^
-  "$sc.WorkingDirectory = '%BASE_DIR%'; " ^
-  "$sc.IconLocation = '%ICON%,0'; " ^
+  "$sc = $ws.CreateShortcut($env:LINK_LOCAL); " ^
+  "$sc.TargetPath = $env:TARGET; " ^
+  "$sc.WorkingDirectory = $env:BASE_DIR; " ^
+  "$sc.IconLocation = ($env:ICON + ',0'); " ^
   "$sc.WindowStyle = 7; " ^
   "$sc.Description = 'Transcriptor de streaming, video y audio con Resumen IA'; " ^
   "$sc.Save()"
@@ -30,14 +30,15 @@ if /I "%~1"=="--desktop" (
     powershell -NoProfile -ExecutionPolicy Bypass -Command ^
       "$ws = New-Object -ComObject WScript.Shell; " ^
       "$desk = [Environment]::GetFolderPath('Desktop'); " ^
-      "$sc = $ws.CreateShortcut((Join-Path $desk 'Transcriptor y Resumen IA.lnk')); " ^
-      "$sc.TargetPath = '%TARGET%'; " ^
-      "$sc.WorkingDirectory = '%BASE_DIR%'; " ^
-      "$sc.IconLocation = '%ICON%,0'; " ^
+      "$lnk = Join-Path $desk 'Transcriptor y Resumen IA.lnk'; " ^
+      "$sc = $ws.CreateShortcut($lnk); " ^
+      "$sc.TargetPath = $env:TARGET; " ^
+      "$sc.WorkingDirectory = $env:BASE_DIR; " ^
+      "$sc.IconLocation = ($env:ICON + ',0'); " ^
       "$sc.WindowStyle = 7; " ^
       "$sc.Description = 'Transcriptor de streaming, video y audio con Resumen IA'; " ^
       "$sc.Save(); " ^
-      "Write-Host ('[OK] Acceso directo creado en el Escritorio: ' + (Join-Path $desk 'Transcriptor y Resumen IA.lnk'))"
+      "Write-Host ('[OK] Acceso directo creado en el Escritorio: ' + $lnk)"
 )
 
 if /I not "%~1"=="--silent" if /I not "%~1"=="--desktop" (

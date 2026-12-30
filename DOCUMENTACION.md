@@ -36,6 +36,7 @@ Transcriptor-Resumen/
 ├── assets/                   # Icono de la aplicación (icon.png / icon.ico)
 ├── Capturas/                 # Capturas de pantalla mostradas en README.md
 ├── salidas/                  # Carpeta por defecto para grabaciones .mp3
+├── .gitattributes            # Fuerza saltos CRLF en .bat/.cmd/.ps1 para Git y ZIPs de GitHub
 ├── arrancar.bat              # Lanzador autoconfigurable (puerto 8005)
 ├── instalar_en_win10.bat     # Instalador completo para Windows 10 limpio (con log instalacion_win10.log)
 ├── verificar_entorno.bat     # Diagnóstico rápido del entorno y requisitos
@@ -55,9 +56,9 @@ Transcriptor-Resumen/
 Haz doble clic en **`arrancar.bat`**.
 
 El lanzador realiza automáticamente:
-1. Comprueba y crea (si no existe) el entorno aislado `backend\.venv` con `uv` (Python 3.12, caché en `D:\Caches\uv`) o *fallback* con `python -m venv`.
-2. Valida e instala las dependencias selladas de `backend\requirements.txt`.
-3. Comprueba e instala Electron en `frontend\node_modules` usando `pnpm` (caché en `D:\Caches\pnpm`) o `npm`.
+1. Comprueba y crea (si no existe) el entorno aislado `backend\.venv` con `uv` (Python 3.12, caché en `D:\Caches\uv` si el proyecto está en `D:`) o *fallback* automático con `python -m venv` (incluyendo reintento en dos pasos `--without-pip` + `ensurepip` si hay bloqueos de OneDrive/antivirus).
+2. Valida e instala las dependencias selladas de `backend\requirements.txt` (omitiendo librerías `nvidia-*` si el PC no tiene GPU NVIDIA, con *fallback* automático `uv` → `pip`).
+3. Comprueba e instala Electron en `frontend\node_modules` usando `pnpm` o `npm`.
 4. Detecta GPU CUDA para acelerar Faster-Whisper.
 5. Arranca el backend en `http://127.0.0.1:8005` (puerto independiente de `Notas_Tags`) y abre la ventana de Electron.
 
@@ -81,7 +82,8 @@ El lanzador realiza automáticamente:
    - **Importación y exportación opcional a `.srt` y `.vtt`** directamente en la **carpeta del archivo de origen** (`Shift+clic` para elegir otra ruta).
 3. **Pestaña 3 — Texto Completo**:
    - Se genera y mantiene **sincronizado bidireccionalmente en modo automático** con los subtítulos de la Pestaña 2 (párrafos legibles o con marcas `[mm:ss]` opcionales).
-   - Cualquier corrección que hagas aquí se proyecta automáticamente sobre el subtítulo correspondiente en la Pestaña 2 (conservando sus tiempos `Inicio`/`Fin` y con soporte de **Deshacer**).
+   - Incluye las mismas herramientas de edición que la Pestaña 2: **Deshacer (`Ctrl+Z`)**, **Rehacer (`Ctrl+Y` / `Ctrl+Shift+Z`)** y barra **Buscar / Sustituir (`Ctrl+F` / `Ctrl+H`, `ESC` para cerrar)** con navegación entre coincidencias, desplazamiento automático al resultado, sustitución individual y **Sustituir todo**.
+   - Cualquier corrección o sustitución hecha aquí se proyecta automáticamente sobre el subtítulo correspondiente en la Pestaña 2 (conservando sus tiempos `Inicio`/`Fin` y con soporte completo de **Deshacer / Rehacer**).
    - Si ya habías exportado `.srt` o `.vtt` en la Pestaña 2 y posteriormente modificas el texto en la Pestaña 3, aparece una **marca ámbar (`● Modif.` / aviso en pie de página)** recordando que los subtítulos se modificaron automáticamente y conviene re-exportarlos.
    - Permite copiar y guardar `<nombre>_transcripcion.txt` en la carpeta de origen (o con **Como...**).
 4. **Pestaña 4 — Prompt y Resumen IA**:
